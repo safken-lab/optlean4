@@ -48,6 +48,8 @@ does not justify substituting an iterate correlated with its oracle noise.
 | `OptLean4.FiniteSum.Basic` | Certified component objectives, differentiation and smoothness of averages, variance decomposition, control-variate and gradient-gap bounds |
 | `OptLean4.FiniteSum.SVRG` | Unbiased estimator, `4L` second-moment bound, distance progress, sampled epoch interface and explicit epoch factor |
 | `OptLean4.FiniteSum.SAGA` | Iterate/table state, table refresh update, unbiased estimator, objective-gap plus table-error second-moment bound |
+| `OptLean4.Geometry.Bregman` | Diagonal, nonnegativity, Euclidean and three-point identities, strong-convexity lower bound, relative smoothness |
+| `OptLean4.MirrorDescent.SMD` | Variational mirror update, one-step Bregman progress, filtered stochastic process, feasible weighted averages, explicit ergodic rates |
 | `OptLean4` | Public entry point importing all modules |
 
 Every public definition and theorem is documented in its source file.
@@ -137,7 +139,7 @@ declarations for the library.
 
 ## Extension progress and mathematical specifications
 
-Phases 1–3 are implemented. `geom_series_bound` requires a nonnegative forcing
+Phases 1–4 are implemented. `geom_series_bound` requires a nonnegative forcing
 term: without it, the requested bound can fail already at time zero.
 `diminishing_step_rate` uses the explicit constant
 `max (γ * a 0) (β² * C / (μβ - 1))`.
@@ -173,6 +175,15 @@ the additional parameter choice `svrgContractionFactor μ L η m < 1`;
 `η < 1/(4L)` alone does not imply this. SAGA's bound is
 `4L (F(x) - F(z)) + 2 mean_i ‖g_i(table_i) - g_i(z)‖²`.
 
+Relative smoothness takes both the objective gradient `g` and the potential
+gradient `gradψ`; the former was missing from the requested schematic signature.
+Mirror updates use the first-order variational inequality on the feasible set.
+`FilteredSMD` includes actual mirror steps, adaptedness, conditional unbiasedness,
+and finite moments. Objective and Bregman integrability along the process are
+explicit. Objective integrability at the weighted average is proved using convex
+upper and affine lower bounds. The constant-step corollary gives
+`(Dψ(z,x₀)/c + c G²/(2 μψ)) / √T` for steps `c/√T`.
+
 For the forthcoming AMSGrad phase, the agreed specification follows the
 [Reddi–Kale–Kumar paper](https://www.satyenkale.com/papers/amsgrad.pdf): projected updates, inverse-square-root steps, decaying first
 moment weights, and `β₁ < √β₂`. Its effective-step sum must include the step
@@ -185,6 +196,7 @@ References for these tools:
 - Bauschke and Combettes, [The Baillon–Haddad Theorem Revisited](https://arxiv.org/abs/0906.0807), Journal of Convex Analysis 17, 2010; convex smoothness and cocoercivity.
 - Johnson and Zhang, [Accelerating Stochastic Gradient Descent using Predictive Variance Reduction](https://proceedings.neurips.cc/paper/2013/file/ac1dd209cbcc5e5d1c6e28598e8cbbe8-Paper.pdf), NeurIPS 2013; SVRG.
 - Defazio, Bach, and Lacoste-Julien, [SAGA: A Fast Incremental Gradient Method With Support for Non-Strongly Convex Composite Objectives](https://proceedings.neurips.cc/paper_files/paper/2014/file/937964195d6fb3a55cd7cc578165f058-Paper.pdf), NeurIPS 2014.
+- Nemirovski, Juditsky, Lan, and Shapiro, [Robust Stochastic Approximation Approach to Stochastic Programming](https://www2.isye.gatech.edu/~nemirovs/JudLanNemShap.pdf), SIAM Journal on Optimization 19(4), 2009; stochastic mirror descent.
 
 To download only the cache needed by this project:
 

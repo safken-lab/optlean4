@@ -11,6 +11,8 @@ public import OptLean4.Stochastic.SGDRates
 public import OptLean4.FiniteSum.Basic
 public import OptLean4.FiniteSum.SVRG
 public import OptLean4.FiniteSum.SAGA
+public import OptLean4.Geometry.Bregman
+public import OptLean4.MirrorDescent.SMD
 
 /-! # OptLean4
 
