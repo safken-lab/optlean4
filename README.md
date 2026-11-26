@@ -53,6 +53,8 @@ does not justify substituting an iterate correlated with its oracle noise.
 | `OptLean4.Adaptive.Momentum` | Heavy-ball update and Lyapunov decrease with coefficient `β/(2α)` |
 | `OptLean4.Adaptive.AdaGrad` | Scalar adaptive sum, weighted metric telescoping, coordinate update process, adaptive regret and explicit bounded-gradient ergodic rate |
 | `OptLean4.Adaptive.Adam` | Projected AMSGrad process, paper-compatible schedules, moment invariants, weighted effective-step sum and explicit convex convergence |
+| `OptLean4.Robust.ClippedSGD` | Radial clipping, norm cap, measurability and integrability, finite-variance bias/second-moment bounds, expected clipped descent |
+| `OptLean4.Minimax.Extragradient` | Monotone/Lipschitz operators, two-evaluation update, distance decrease, comparator VI rate and bounded-test-set supremum gap |
 | `OptLean4` | Public entry point importing all modules |
 
 Every public definition and theorem is documented in its source file.
@@ -142,7 +144,7 @@ declarations for the library.
 
 ## Extension progress and mathematical specifications
 
-Phases 1–5 are implemented. `geom_series_bound` requires a nonnegative forcing
+All six extension phases are implemented. `geom_series_bound` requires a nonnegative forcing
 term: without it, the requested bound can fail already at time zero.
 `diminishing_step_rate` uses the explicit constant
 `max (γ * a 0) (β² * C / (μβ - 1))`.
@@ -207,6 +209,16 @@ grow linearly even with constant gradients. The explicit convex bound is
 `C = d (D² √(G²+ε)/(2α) + α √(G²+ε)/(1-β₂))` and
 `B = 2 d G D β₁/(1-λ)`. These are bounded-gradient constants.
 
+Clipping has the requested bias bound `4σ²/λ` and centered second-moment bound
+`4σ²` when `‖g‖ ≤ λ/2`, with genuine integrability hypotheses. The bias/variance
+theorem also handles threshold zero. For positive thresholds, the one-step
+smooth descent bound has bias penalty `α ‖g(x)‖ (4σ²/λ)` and quadratic penalty
+`(L α²/2) λ²`.
+Extragradient bounds every comparator pairing by `‖x₀-z‖²/(2αT)` when
+`0 < α < 1/L`. Its supremum-gap corollary uses a nonempty test set with
+`‖x₀-z‖ ≤ R`, giving `R²/(2αT)`; it does not presume that an unbounded-domain
+supremum is finite.
+
 References for these tools:
 
 - Bottou, Curtis, and Nocedal, [Optimization Methods for Large-Scale Machine Learning](https://leon.bottou.org/publications/pdf/tr-optml-2016.pdf), SIAM Review 60(2), 2018; diminishing-step recurrence analysis.
@@ -216,6 +228,8 @@ References for these tools:
 - Nemirovski, Juditsky, Lan, and Shapiro, [Robust Stochastic Approximation Approach to Stochastic Programming](https://www2.isye.gatech.edu/~nemirovs/JudLanNemShap.pdf), SIAM Journal on Optimization 19(4), 2009; stochastic mirror descent.
 - Polyak, [Some Methods of Speeding Up the Convergence of Iteration Methods](https://www.mathnet.ru/php/archive.phtml?jrnid=zvmmf&option_lang=eng&paperid=7713&wshow=paper), 1964; heavy-ball momentum.
 - Duchi, Hazan, and Singer, [Adaptive Subgradient Methods for Online Learning and Stochastic Optimization](https://jmlr.org/papers/v12/duchi11a.html), JMLR 12, 2011; AdaGrad.
+- Gorbunov, Danilova, and Gasnikov, [Stochastic Optimization with Heavy-Tailed Noise via Accelerated Gradient Clipping](https://proceedings.neurips.cc/paper_files/paper/2020/file/abd1c782880cc59759f4112fda0b8f98-Paper.pdf), NeurIPS 2020; finite-variance clipping analysis.
+- Korpelevich, [The Extragradient Method for Finding Saddle Points and Other Problems](https://cs.uwaterloo.ca/~y328yu/classics/extragrad.pdf), 1976; extragradient.
 
 To download only the cache needed by this project:
 
@@ -223,3 +237,31 @@ To download only the cache needed by this project:
 lake exe cache get Mathlib.Analysis.Calculus.Gradient.Basic Mathlib.Analysis.Convex.Strong Mathlib.MeasureTheory.Function.L2Space Mathlib.Analysis.SpecialFunctions.Integrals.Basic Mathlib.Tactic
 lake build
 ```
+
+## Public theorem inventory
+
+The library has 158 public theorems: 34 from v0.1 and 124 added in the six
+extension phases, across 14 new source modules. All names below are in the
+`OptLean4` namespace. The module table above describes definitions and algorithms;
+this inventory includes the supporting theorems as well as the principal rates.
+
+| Source module | Count | Theorems |
+| --- | ---: | --- |
+| [Basic](OptLean4/Basic.lean) | 6 | `HasLipschitzGradient.continuous`, `IsStrongConvexWithGrad.satisfies_pl`, `IsStrongConvexWithGrad.convex_on`, `IsStrongConvexWithGrad.strong_convex_on`, `affine_recurrence_bound`, `affine_recurrence_noise_bound` |
+| [Oracle](OptLean4/Oracle.lean) | 3 | `StochasticGradientOracle.variance_integrable`, `StochasticGradientOracle.second_moment_identity`, `StochasticGradientOracle.second_moment_bound` |
+| [Deterministic/GradDescent](OptLean4/Deterministic/GradDescent.lean) | 10 | `descent_lemma`, `gd_step_upper_bound`, `gd_one_step_descent`, `gd_pl_one_step`, `gd_pl_rate`, `gd_pl_linear_rate`, `gd_strong_convex_linear_rate`, `gd_convex_distance_step`, `gd_convex_sum_bound`, `gd_convex_rate` |
+| [Stochastic/SGD](OptLean4/Stochastic/SGD.lean) | 15 | `HasLipschitzGradient.neg`, `direction_step_upper_bound`, `sgd_objective_integrable`, `sgd_one_step_expectation`, `sgd_one_step_descent`, `sgd_pl_one_step`, `sgd_pl_expected_step`, `sgd_pl_constant_step_rate`, `sgd_strong_convex_constant_step_rate`, `step_distance_sq`, `sgd_distance_integrable`, `sgd_distance_identity`, `sgd_convex_distance_step`, `sgd_convex_expected_step`, `sgd_convex_average_rate` |
+| [Tools/Recurrences](OptLean4/Tools/Recurrences.lean) | 3 | `geom_series_bound`, `diminishing_step_rate`, `telescoping_weighted_avg` |
+| [Tools/ConvexSmooth](OptLean4/Tools/ConvexSmooth.lean) | 7 | `convex_gradient_support`, `convex_with_gradient`, `convex_gradient_monotonicity`, `HasLipschitzGradient.sub_inner`, `convex_smooth_gradient_gap`, `cocoercivity`, `strong_convex_grad_norm_bound` |
+| [Stochastic/Trajectory](OptLean4/Stochastic/Trajectory.lean) | 11 | `sgdTrajectory_zero`, `sgdTrajectory_succ`, `sgdTrajectory_measurable`, `sgdTrajectory_integrable`, `FilteredSGD.iterate_integrable`, `FilteredSGD.expected_alignment`, `FilteredSGD.second_moment_bound`, `iterated_expectation_descent`, `minibatch_unbiased`, `independent_sum_second_moment`, `minibatch_variance_reduction` |
+| [Stochastic/SGDRates](OptLean4/Stochastic/SGDRates.lean) | 16 | `FilteredSGD.stationarity_step`, `sgd_nonconvex_smooth_sum`, `sgd_nonconvex_smooth_rate`, `sgd_nonconvex_min_rate`, `smooth_objective_integrable`, `FilteredSGD.objective_integrable`, `FilteredSGD.pl_recurrence`, `sgd_pl_diminishing_rate`, `sgd_nonconvex_constant_rate`, `integrable_pairing_of_square_moments`, `FilteredSGD.expected_pairing`, `FilteredSGD.distance_integrable`, `FilteredSGD.convex_distance_step`, `weightedIterate_jensen`, `FilteredSGD.weightedIterate_memLp`, `sgd_convex_ergodic_rate` |
+| [FiniteSum/Basic](OptLean4/FiniteSum/Basic.lean) | 13 | `finiteMean_add`, `finiteMean_sub`, `finiteMean_const`, `norm_finiteMean_le`, `finiteMean_mono`, `finiteMean_mul`, `finiteMean_inner`, `finiteMean_centered_sq`, `finiteMean_centered_sq_le`, `finiteMean_control_variate_bound`, `finite_sum_has_gradient`, `finite_sum_smooth`, `finite_sum_gradient_gap` |
+| [FiniteSum/SVRG](OptLean4/FiniteSum/SVRG.lean) | 5 | `svrg_unbiased`, `svrg_variance_bound`, `svrg_distance_identity`, `svrg_distance_step`, `svrg_epoch_contraction` |
+| [FiniteSum/SAGA](OptLean4/FiniteSum/SAGA.lean) | 2 | `saga_unbiased`, `saga_variance_bound` |
+| [Geometry/Bregman](OptLean4/Geometry/Bregman.lean) | 6 | `bregman_self`, `bregman_euclidean`, `bregman_three_point`, `bregman_nonneg`, `bregman_strong_convex_lb`, `HasLipschitzGradient.relative_smooth_euclidean` |
+| [MirrorDescent/SMD](OptLean4/MirrorDescent/SMD.lean) | 8 | `mirror_descent_one_step`, `FilteredSMD.expected_pairing`, `smd_expected_one_step`, `FilteredSMD.iterate_mem`, `FilteredSMD.weightedIterate_mem`, `convex_weighted_objective_integrable`, `smd_convex_ergodic_rate`, `smd_constant_step_rate` |
+| [Adaptive/Momentum](OptLean4/Adaptive/Momentum.lean) | 2 | `heavy_ball_lyapunov_descent`, `heavy_ball_energy_monotone` |
+| [Adaptive/AdaGrad](OptLean4/Adaptive/AdaGrad.lean) | 11 | `adagradAccum_succ`, `adagradAccum_pos`, `adagrad_scalar_sum_telescope`, `adagrad_scalar_sum_lemma`, `sum_inv_sqrt_succ_le`, `weighted_distance_telescope`, `adagrad_coordinate_regret`, `convex_regret_to_rate`, `AdaGradProcess.accumulator_eq`, `adagrad_convex_regret_and_rate`, `adagrad_bounded_gradient_rate` |
+| [Adaptive/Adam](OptLean4/Adaptive/Adam.lean) | 22 | `AMSGradParameters.beta1_lt_one`, `AMSGradParameters.beta_bounds`, `AMSGradParameters.stepSize_pos`, `diagonal_projection_distance_le`, `AMSGradProcess.vhat_mono_step`, `AMSGradProcess.momentum_bound`, `AMSGradProcess.variance_bounds`, `AMSGradProcess.max_variance_bounds`, `AMSGradProcess.momentum_variance_bound`, `AMSGradProcess.weight_nonneg`, `AMSGradProcess.weight_mono`, `AMSGradProcess.weight_bound`, `AMSGradProcess.metricWeight_mono`, `AMSGradProcess.step_metric`, `AMSGradProcess.momentum_eq_zero_of_weight_eq_zero`, `AMSGradProcess.effective_ratio_bound`, `amsgrad_effective_step_sum_lemma`, `AMSGradParameters.beta_sum_le`, `AMSGradProcess.momentum_distance_step`, `AMSGradProcess.momentum_regret_bound`, `AMSGradProcess.gradient_momentum_pairing`, `amsgrad_convex_convergence` |
+| [Robust/ClippedSGD](OptLean4/Robust/ClippedSGD.lean) | 12 | `clipGrad_norm_le`, `clipGrad_residual_norm`, `clipGrad_zero`, `clipGrad_residual_le`, `clipGrad_error_sq_le`, `clipGrad_residual_quadratic`, `clipGrad_aestronglyMeasurable`, `clipGrad_integrable`, `clipGrad_square_integrable`, `clipGrad_bias_variance_bound_of_pos`, `clipGrad_bias_variance_bound`, `clipped_sgd_one_step` |
+| [Minimax/Extragradient](OptLean4/Minimax/Extragradient.lean) | 6 | `extragradient_distance_identity`, `extragradient_pairing_step`, `extragradient_one_step`, `extragradient_vi_step`, `extragradient_ergodic_vi_rate`, `extragradient_bounded_gap_rate` |

@@ -16,6 +16,8 @@ public import OptLean4.MirrorDescent.SMD
 public import OptLean4.Adaptive.Momentum
 public import OptLean4.Adaptive.AdaGrad
 public import OptLean4.Adaptive.Adam
+public import OptLean4.Robust.ClippedSGD
+public import OptLean4.Minimax.Extragradient
 
 /-! # OptLean4
 
