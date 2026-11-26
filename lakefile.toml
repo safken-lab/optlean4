@@ -1,0 +1,13 @@
+name = "optlean4"
+version = "0.1.0"
+defaultTargets = ["OptLean4"]
+leanOptions = { autoImplicit = false, warningAsError = true }
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+git = "https://github.com/leanprover-community/mathlib4.git"
+rev = "348837d3aa976624060d7c35c183fff587c5a24a"
+
+[[lean_lib]]
+name = "OptLean4"

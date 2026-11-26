@@ -1,0 +1,136 @@
+# optlean4
+
+First-order and stochastic optimization in Lean 4, built directly on
+[Mathlib](https://github.com/leanprover-community/mathlib4). Apache-2.0 licensed.
+
+## Build
+
+Install [elan](https://github.com/leanprover/elan), then run:
+
+```sh
+lake exe cache get
+lake build
+```
+
+`lean-toolchain` and `lake-manifest.json` pin the compatible Lean and Mathlib
+versions. Download Mathlib's prebuilt cache before building; do not build
+Mathlib from source. No third-party optimization library is used.
+
+## Mathematical scope
+
+The ambient space is a complete real inner product space, allowing both
+finite-dimensional Euclidean optimization and Hilbert-space applications.
+Gradients use Mathlib's `HasGradientAt`; expectations use Bochner integrals.
+
+The PL inequality alone does not assert that the reference value is a minimum.
+Linear-rate results therefore state a nonnegative-contraction hypothesis
+explicitly (`μ ≤ L` or `μ * α ≤ 1`). For example, `f = 0`, `g = 0`,
+`f_star = 1`, `L = 1`, and `μ = 3` satisfy the specified smoothness and PL
+predicates, but the proposed unrestricted deterministic rate fails at `k = 2`:
+it would assert `-1 ≤ -4`.
+
+Stochastic multi-step results must additionally specify fresh-sample transition
+laws and integrability; pointwise unbiasedness at deterministic inputs alone
+does not justify substituting an iterate correlated with its oracle noise.
+
+## Modules
+
+| Module | Contents |
+| --- | --- |
+| `OptLean4.Basic` | Lipschitz gradients, supporting-quadratic convexity, PL, admissible steps, geometric recurrences, and bridges to Mathlib convexity |
+| `OptLean4.Oracle` | Exact and stochastic gradient oracles; variance integrability and second-moment decomposition |
+| `OptLean4.Deterministic.GradDescent` | FTC descent lemma, one-step decrease, convex last-iterate rate, PL and strongly convex linear rates |
+| `OptLean4.Stochastic.SGD` | Objective integrability, expected descent, fresh-sample processes, PL/strongly convex noise-ball rates, convex average-gap bound |
+| `OptLean4` | Public entry point importing all modules |
+
+Every public definition and theorem is documented in its source file.
+
+```lean
+module
+import OptLean4
+
+#check OptLean4.descent_lemma
+#check OptLean4.gd_one_step_descent
+#check OptLean4.gd_pl_linear_rate
+#check OptLean4.sgd_one_step_expectation
+#check OptLean4.sgd_pl_constant_step_rate
+```
+
+## Proved bounds
+
+Write `g = ∇f`, let `L` be the gradient's Lipschitz constant, and use a positive
+step `α ≤ 1/L` when a rate theorem requires it.
+
+- `descent_lemma` proves
+  `f(y) ≤ f(x) + ⟨g(x), y-x⟩ + (L/2) ‖y-x‖²` by integrating the directional
+  derivative on `[0,1]` with Mathlib's FTC inequality.
+- `gd_one_step_descent` proves
+  `f(x-αg(x)) ≤ f(x) - (α/2) ‖g(x)‖²`.
+- `gd_pl_linear_rate` proves
+  `f(x_k)-f_star ≤ (1-μ/L)^k (f(x_0)-f_star)` at step `1/L`, assuming `0 < L`
+  and `μ ≤ L`. `gd_pl_rate` handles other admissible constant steps.
+- `gd_convex_rate` proves
+  `f(x_k)-f(z) ≤ ‖x_0-z‖²/(2αk)` for `k > 0` and the supporting-hyperplane
+  condition `IsStrongConvexWithGrad f g 0`.
+- `sgd_one_step_expectation` proves
+  `E[f(x-αG)] ≤ f(x) - α(1-Lα/2)‖g(x)‖² + (Lα²/2)σ²`.
+  This inequality actually holds for every real `α`; integrability is derived
+  from smoothness and the oracle's finite second moment.
+- `sgd_pl_constant_step_rate` proves
+  `E[f(X_k)-f_star] ≤ (1-μα)^k (f(X_0)-f_star) + Lασ²/(2μ)`
+  with the additional sign condition `μα ≤ 1`.
+- `sgd_convex_average_rate` proves
+  `(1/k) ∑_{i<k} (E[f(X_i)]-f(z)) ≤ ‖X_0-z‖²/(2αk) + αM²/2`
+  under a uniform **raw second-moment** bound `E[‖G(x)‖²] ≤ M²`.
+  This is an average of objective gaps, not a separately formalized theorem
+  about the objective at an averaged iterate. A horizon-dependent step of order
+  `1/√k` gives the familiar convex SGD scaling.
+
+Both deterministic and stochastic strongly convex corollaries use
+`IsStrongConvexWithGrad.satisfies_pl`. The supporting-quadratic condition also
+implies native Mathlib `ConvexOn` and `StrongConvexOn`; it does not identify an
+arbitrary direction field as a gradient without a separate calculus hypothesis.
+Reference points need not be minimizers for the stated inequalities, although
+choosing a minimizer gives the usual optimization interpretation.
+
+## Probability model
+
+`StochasticGradientOracle Ω g σ` uses Mathlib's probability measure `volume` on
+`Ω`. Its fields require Bochner-integrable samples, integrable squared norms,
+unbiasedness, and the centered variance bound. Centered-square integrability and
+the second-moment bound are proved from these fields. No sign assumption on `σ`
+is needed because the assumptions and bounds use `σ²`.
+
+`SGDProcess O α Ξ` separates the trajectory space `Ξ` from the fresh-noise
+space `Ω`. It records a deterministic initial point, measurable iterates, and
+the marginal transition identity
+
+```text
+E_Ξ[φ(X_{k+1})] = E_Ξ[E_Ω[φ(X_k - α G(X_k, ω))]]
+```
+
+for every test function whose two sides are integrable. This is an interface
+for processes with the SGD transition law; constructing an infinite independent
+noise sequence is outside this foundational library. The rate proofs derive
+their expectation recurrences from this law and the one-step theorems.
+
+The PL rate explicitly requires integrability of the objective along the
+process and of its one-step expectation as a function of the current iterate.
+The convex rate instead requires integrability of the objective, squared
+distance, and the one-step distance expectation. The pointwise one-step
+objective and distance integrability results are supplied by the library.
+
+## Reproducibility
+
+Lean: `leanprover/lean4:v4.37.0-rc1`.
+Mathlib: `348837d3aa976624060d7c35c183fff587c5a24a`.
+All transitive dependency revisions are recorded in `lake-manifest.json`.
+The Lake configuration treats warnings as errors and disables implicit variable
+declarations for the library.
+
+To download only the cache needed by this project:
+
+```sh
+lake exe cache get Mathlib.Analysis.Calculus.Gradient.Basic Mathlib.Analysis.Convex.Strong Mathlib.MeasureTheory.Function.L2Space Mathlib.Analysis.SpecialFunctions.Integrals.Basic Mathlib.Tactic
+lake build
+```
