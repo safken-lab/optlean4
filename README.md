@@ -1,6 +1,6 @@
 # optlean4
 
-First-order and stochastic optimization in Lean 4, built directly on
+Mathematical optimization in Lean 4, built directly on
 [Mathlib](https://github.com/leanprover-community/mathlib4). Apache-2.0 licensed.
 
 ## Build
@@ -64,6 +64,8 @@ does not justify substituting an iterate correlated with its oracle noise.
 | `OptLean4.SecondOrder.CubicNewton` | Indefinite Hessians, cubic Taylor model, global model minimizers, derived stationarity and nonconvex descent |
 | `OptLean4.StochasticApproximation.RobbinsSiegmund` | Predictable localization, full almost-supermartingale theorem with pathwise summable random errors, deterministic corollary |
 | `OptLean4.StochasticApproximation.SA` | Actual Robbins–Monro updates, coercive drift, derived conditional distance recurrence, almost-sure and mean-square root convergence |
+| `OptLean4.NonConvex.KurdykaLojasiewicz` | Concave desingularizers, certified local KL inequality, finite path length and iterate convergence |
+| `OptLean4.Distributed.DecentralizedSGD` | Product ℓ² network geometry, double stochasticity, exact average update, spectral consensus, mean-square consensus, local-gradient bias and objective stationarity |
 | `OptLean4` | Public entry point importing all modules |
 
 Every public definition and theorem is documented in its source file.
@@ -299,7 +301,7 @@ step choices remain valid under the enlarged bound.
 
 ## Phases 7–11 development
 
-Phases 7–10 are complete. Phase 11 is in progress.
+Phases 7–11 are complete. All modules are exported by `OptLean4`.
 Fenchel conjugates take values in `ℝ`, so finiteness is an explicit `BddAbove`
 hypothesis. The equality theorem proves both directions of the subgradient
 equivalence. Dual functions likewise use `BddBelow` when bounding their infima.
@@ -377,10 +379,35 @@ recurrence. Nonnegative steps with divergent sum and summable squares give
 almost-sure and mean-square convergence to the certified root. Mean-square
 convergence is proved separately from the integrated recurrence.
 
+Phase 11's KL result uses a continuous **concave** desingularizer, with positive
+derivative only at positive gaps, as in
+[Attouch–Bolte–Svaiter, Definition 2.4](https://bolte.perso.math.cnrs.fr/MPA.pdf).
+The trajectory stays in the specified neighborhood and value band, and stationary
+iterates stop (automatic for gradient steps). These conditions prevent flat-objective
+wandering and application of the local inequality outside its domain. Sufficient
+descent gives total path length at most `φ(f(X₀) − f(xstar))/c` and convergence to
+a limit. The theorem does not identify that limit with `xstar` or assert its
+criticality without further hypotheses.
+
+The decentralized module uses `PiLp 2` for the node vectors; take
+`E = EuclideanSpace ℝ (Fin d)` for `m` nodes in dimension `d`. Double stochasticity
+proves the exact average update. A separate norm contraction `0 ≤ ρ < 1` gives
+`errorₜ ≤ ρ^t error₀ + α B/(1−ρ)` under bounded direction disagreement.
+Square-summable steps imply summable squared disagreement and consensus; bounded
+expected squared disagreement of random directions gives mean-square consensus.
+Pure gossip converges to the initial average, and uniform averaging provides a
+concrete contraction witness. Lipschitz local gradients bound evaluation bias by
+`L * errorₜ`. A separate stationarity rate for the network average retains its
+actual averaged-direction error explicitly. These are modular consensus and
+stationarity guarantees, not a formalization of the full stochastic complexity
+theorem of [Lian et al.](https://proceedings.neurips.cc/paper_files/paper/2017/file/f75526659f31040afeb61cb7133e4e6d-Paper.pdf).
+In particular, our `ρ` denotes norm contraction, whereas that paper uses a squared
+spectral quantity.
+
 ## Public theorem inventory
 
-The library has 258 public theorems: 34 from v0.1 and 224 added in the
-extension phases, across 23 new source modules. All names below are in the
+The library has 287 public theorems: 34 from v0.1 and 253 added in the
+extension phases, across 25 new source modules. All names below are in the
 `OptLean4` namespace. The module table above describes definitions and algorithms;
 this inventory includes the supporting theorems as well as the principal rates.
 
@@ -413,3 +440,5 @@ this inventory includes the supporting theorems as well as the principal rates.
 | [SecondOrder/CubicNewton](OptLean4/SecondOrder/CubicNewton.lean) | 15 | `HasLipschitzHessian.pairing`, `cubic_model_stationarity`, `cubic_model_linear_nonpos`, `cubic_model_decrease`, `cubic_taylor_upper`, `gradient_taylor_remainder`, `cubic_newton_descent`, `cubic_newton_gradient_bound`, `cubic_newton_stationarity_descent_coarse`, `scalar_derivative_affine_interval`, `integral_quadratic_polynomial`, `scalar_cubic_remainder_tradeoff`, `cubic_taylor_gradient_tradeoff`, `cubic_newton_stationarity_descent`, `cubic_newton_gradient_descent` |
 | [StochasticApproximation/RobbinsSiegmund](OptLean4/StochasticApproximation/RobbinsSiegmund.lean) | 18 | `rsScale_succ`, `rsScale_one_le`, `rsScale_pos`, `rsScale_monotone`, `rsPrefix_succ`, `rsLocalized_eq`, `rsLocalized_lower`, `rsScale_stronglyMeasurable`, `rsPrefix_stronglyMeasurable`, `rsPrefix_integrable`, `supermartingale_bounded_below_converges`, `rsLocalized_supermartingale`, `supermartingale_predictable_lower_converges`, `robbins_siegmund_additive`, `rsScale_le_exp`, `robbins_siegmund`, `robbins_siegmund_deterministic`, `tendsto_zero_of_weighted_summable` |
 | [StochasticApproximation/SA](OptLean4/StochasticApproximation/SA.lean) | 7 | `HasRootDrift.root`, `SAProcess.distance_step`, `SAProcess.centered_pairing`, `SAProcess.conditional_distance_step`, `SAProcess.almost_sure_convergence`, `SAProcess.mean_square_step`, `SAProcess.mean_square_convergence` |
+| [NonConvex/KurdykaLojasiewicz](OptLean4/NonConvex/KurdykaLojasiewicz.lean) | 4 | `KLDesingularizer.support`, `KLDesingularizer.nonneg`, `kl_length_step`, `kl_finite_length_and_convergence` |
+| [Distributed/DecentralizedSGD](OptLean4/Distributed/DecentralizedSGD.lean) | 25 | `networkMean_sub`, `networkMean_smul`, `networkMean_broadcast`, `networkBroadcast_sub`, `networkBroadcast_smul`, `networkCenter_sub`, `networkCenter_smul`, `networkMean_mix`, `networkMix_broadcast`, `consensus_average_preserved`, `networkCenter_step`, `consensus_error_step`, `decentralized_consensus_bound`, `consensus_square_step`, `decentralized_consensus_convergence`, `gossip_convergence`, `uniform_doubly_stochastic`, `uniform_networkMix`, `uniform_consensus_contraction`, `decentralized_expected_square_step`, `decentralized_mean_square_consensus`, `network_gradient_bias`, `perturbed_gradient_descent_step`, `decentralized_stationarity_bound`, `decentralized_stationarity_rate` |

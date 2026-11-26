@@ -27,8 +27,10 @@ public import OptLean4.SecondOrder.SelfConcordant
 public import OptLean4.SecondOrder.CubicNewton
 public import OptLean4.StochasticApproximation.RobbinsSiegmund
 public import OptLean4.StochasticApproximation.SA
+public import OptLean4.NonConvex.KurdykaLojasiewicz
+public import OptLean4.Distributed.DecentralizedSGD
 
 /-! # OptLean4
 
-First-order optimization on real Hilbert spaces, built on Mathlib.
+Mathematical optimization on real Hilbert spaces, built on Mathlib.
 -/
