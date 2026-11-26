@@ -60,6 +60,8 @@ does not justify substituting an iterate correlated with its oracle noise.
 | `OptLean4.Accelerated.Nesterov` | Recursive coupled updates, convex quadratic rate, strongly convex energy contraction and geometric rate |
 | `OptLean4.Constrained.FrankWolfe` | Exact linear oracle, attained gap, feasible updates, smooth descent and inverse-time rate |
 | `OptLean4.PrimalDual.ChambollePock` | Exact proximal optimality, primal-first extrapolated updates, block energy telescope and ergodic saddle gap |
+| `OptLean4.SecondOrder.SelfConcordant` | Actual Hessians, local seminorms, Hessian comparison geometry, Taylor integration, damped descent and local Newton decrement convergence |
+| `OptLean4.SecondOrder.CubicNewton` | Indefinite Hessians, cubic Taylor model, global model minimizers, derived stationarity and nonconvex descent |
 | `OptLean4` | Public entry point importing all modules |
 
 Every public definition and theorem is documented in its source file.
@@ -295,7 +297,7 @@ step choices remain valid under the enlarged bound.
 
 ## Phases 7–11 development
 
-Phases 7–8 are complete. Phases 9–11 are in progress.
+Phases 7–9 are complete. Phases 10–11 are in progress.
 Fenchel conjugates take values in `ℝ`, so finiteness is an explicit `BddAbove`
 hypothesis. The equality theorem proves both directions of the subgradient
 equivalence. Dual functions likewise use `BddBelow` when bounding their infima.
@@ -331,10 +333,38 @@ with the update order and energy stated explicitly. It does not assert
 existence of every proximal map, extended-real constraint handling, or the
 paper's additional convergence-of-iterates theorem.
 
+Phase 9 separates `SecondDerivativeInfo` (actual gradient derivative and
+symmetry) from `HessianInfo` (additionally positive semidefinite). Cubic Newton
+uses the former, so its nonconvex theorem permits indefinite Hessians.
+`IsSelfConcordant` packages local quadratic-form comparisons and bilinear
+Hessian variation, with a constant-Hessian constructor demonstrating
+compatibility. No equivalence with a third-derivative definition is proved.
+The local norm can be a seminorm; a supplied Newton direction must solve the
+actual Hessian equation. Existence of such directions is not asserted.
+
+The self-concordant analysis uses conservative, explicit constants:
+damping `1/(1+2δ)` decreases the objective by at least
+`δ²/(2(1+2δ))`; a full step has
+`δ_next ≤ δ²/(1−δ)³`, hence `δ_next ≤ 3δ²` for `δ ≤ 1/4`.
+Repeated full steps stay in that neighborhood and their decrements tend to
+zero. These are comparison-based variants, not the sharper standard damping
+and decrement constants in Nesterov's §4.1.
+
+Cubic Newton proves the `L/6` Taylor remainder and derives model stationarity
+from global minimization. It first obtains the standard bounds
+`f(x+s) ≤ f(x) − L‖s‖³/12` and `‖grad(x+s)‖ ≤ L‖s‖²`, following
+[Nesterov–Polyak's cubic-regularization analysis](https://webdoc.sub.gwdg.de/ebook/serien/e/CORE/dp2003-41.pdf).
+A coupled objective/gradient remainder estimate then strengthens the result to
+`‖grad(x+s)‖³ ≤ 18 L (f(x)−f(x+s))²` and the requested
+`f(x+s) ≤ f(x) − ‖grad(x+s)‖^(3/2)/(6 sqrt(L/2))` for `L > 0`.
+The proof integrates forward and backward gradient bounds on two subintervals,
+then uses a polynomial nonnegativity certificate. The separate, more
+conservative estimate is retained under the `_coarse` name.
+
 ## Public theorem inventory
 
-The library has 202 public theorems: 34 from v0.1 and 168 added in the
-extension phases, across 19 new source modules. All names below are in the
+The library has 233 public theorems: 34 from v0.1 and 199 added in the
+extension phases, across 21 new source modules. All names below are in the
 `OptLean4` namespace. The module table above describes definitions and algorithms;
 this inventory includes the supporting theorems as well as the principal rates.
 
@@ -363,3 +393,5 @@ this inventory includes the supporting theorems as well as the principal rates.
 | [Accelerated/Nesterov](OptLean4/Accelerated/Nesterov.lean) | 9 | `nesterovTheta_bounds`, `nesterovPotential_nonneg`, `nesterov_convex_one_step`, `nesterov_convex_potential_step`, `nesterov_convex_rate`, `norm_affine_combination_sq`, `nesterov_strong_energy_step`, `nesterov_strongly_convex_step`, `nesterov_strongly_convex_rate` |
 | [Constrained/FrankWolfe](OptLean4/Constrained/FrankWolfe.lean) | 7 | `fwStepSize_bounds`, `fwGap_eq_oracle`, `fwGap_bounds_objective`, `frank_wolfe_one_step`, `FrankWolfeProcess.feasible`, `FrankWolfeProcess.gap_step`, `frank_wolfe_rate` |
 | [PrimalDual/ChambollePock](OptLean4/PrimalDual/ChambollePock.lean) | 8 | `IsProxStep.comparator`, `IsProxStep.minimizes`, `pdhgEnergy_nonneg`, `pdhg_energy_identity`, `PDHGProcess.energy_step`, `PDHGProcess.gap_sum`, `pdhgGap_convex`, `chambolle_pock_ergodic_rate` |
+| [SecondOrder/SelfConcordant](OptLean4/SecondOrder/SelfConcordant.lean) | 16 | `localNorm_sq`, `localNorm_nonneg`, `localNormSq_smul`, `localNorm_smul`, `scalar_derivative_affine_upper`, `scalar_second_derivative_upper`, `SecondDerivativeInfo.taylor_upper`, `IsSelfConcordant.local_upper`, `SecondDerivativeInfo.gradient_remainder_pairing`, `newton_direction_pairing`, `damped_newton_descent`, `IsSelfConcordant.gradient_remainder`, `newton_decrement_quadratic`, `newton_decrement_quarter_ball`, `isSelfConcordant_of_constant_hessian`, `newton_local_convergence` |
+| [SecondOrder/CubicNewton](OptLean4/SecondOrder/CubicNewton.lean) | 15 | `HasLipschitzHessian.pairing`, `cubic_model_stationarity`, `cubic_model_linear_nonpos`, `cubic_model_decrease`, `cubic_taylor_upper`, `gradient_taylor_remainder`, `cubic_newton_descent`, `cubic_newton_gradient_bound`, `cubic_newton_stationarity_descent_coarse`, `scalar_derivative_affine_interval`, `integral_quadratic_polynomial`, `scalar_cubic_remainder_tradeoff`, `cubic_taylor_gradient_tradeoff`, `cubic_newton_stationarity_descent`, `cubic_newton_gradient_descent` |

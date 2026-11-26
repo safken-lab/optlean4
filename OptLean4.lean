@@ -23,6 +23,8 @@ public import OptLean4.Duality.Lagrange
 public import OptLean4.Accelerated.Nesterov
 public import OptLean4.Constrained.FrankWolfe
 public import OptLean4.PrimalDual.ChambollePock
+public import OptLean4.SecondOrder.SelfConcordant
+public import OptLean4.SecondOrder.CubicNewton
 
 /-! # OptLean4
 
