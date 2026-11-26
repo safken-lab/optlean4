@@ -330,6 +330,33 @@ theorem network_gradient_bias (hm : 0 < m) {L : ℝ} (hL : 0 ≤ L)
         PiLp.norm_apply_le (networkCenter X) i) hL))
   exact hh.trans_eq (finiteMean_const hm _)
 
+/-- A finite-horizon bound on accumulated squared disagreement from the actual network updates. -/
+theorem decentralized_consensus_square_sum {W : Matrix (Fin m) (Fin m) ℝ} {ρ a B : ℝ}
+    (hW : DoublyStochastic W) (H : HasConsensusContraction (E := E) W ρ)
+    (ha : 0 ≤ a) (hB : 0 ≤ B) (X G : ℕ → NetworkState m E)
+    (hstep : ∀ n, X (n + 1) = decentralizedStep W a (X n) (G n))
+    (hG : ∀ n, ‖networkCenter (G n)‖ ≤ B) (T : ℕ) :
+    (∑ n ∈ Finset.range T, ‖networkCenter (X n)‖ ^ 2) ≤
+      (‖networkCenter (X 0)‖ ^ 2 + T * ((a * B) ^ 2 / (1 - ρ))) / (1 - ρ) := by
+  have hp : 0 < 1 - ρ := sub_pos.mpr H.lt_one
+  have hs (n : ℕ) : ‖networkCenter (X (n + 1))‖ ^ 2 ≤
+      ρ * ‖networkCenter (X n)‖ ^ 2 + (a * B) ^ 2 / (1 - ρ) := by
+    have hh := consensus_error_step hW H a (X n) (G n)
+    rw [← hstep n, abs_of_nonneg ha] at hh
+    have hg := mul_le_mul_of_nonneg_left (hG n) ha
+    exact consensus_square_step (norm_nonneg _) (norm_nonneg _) (mul_nonneg ha hB)
+      H.nonneg H.lt_one (by linarith)
+  have ht (N : ℕ) : (1 - ρ) * (∑ n ∈ Finset.range N, ‖networkCenter (X n)‖ ^ 2) ≤
+      ‖networkCenter (X 0)‖ ^ 2 - ‖networkCenter (X N)‖ ^ 2 +
+        N * ((a * B) ^ 2 / (1 - ρ)) := by
+    induction N with
+    | zero => simp
+    | succ N ih =>
+      rw [Finset.sum_range_succ, Nat.cast_add, Nat.cast_one]
+      nlinarith [hs N]
+  apply (le_div_iff₀ hp).mpr
+  nlinarith [ht T, sq_nonneg ‖networkCenter (X T)‖]
+
 section Objective
 variable [CompleteSpace E]
 
@@ -402,6 +429,38 @@ theorem decentralized_stationarity_rate {W : Matrix (Fin m) (Fin m) ℝ}
   have hb := decentralized_stationarity_bound hW h hL ha.le hsmall hlower X G hstep T
   apply (div_le_div_iff₀ ht (mul_pos ha ht)).mpr
   have hm := mul_le_mul_of_nonneg_right hb ht.le
+  nlinarith
+
+/-- A closed stationarity bound for actual decentralized component-gradient steps. Consensus
+controls the local-evaluation bias, so no unspecified direction-error term remains in this rate. -/
+theorem decentralized_gradient_stationarity_rate {W : Matrix (Fin m) (Fin m) ℝ} {ρ L a B fstar : ℝ}
+    (hW : DoublyStochastic W) (H : HasConsensusContraction (E := E) W ρ)
+    (P : FiniteSumProblem (E := E) m)
+    (hcomp : ∀ i, HasLipschitzGradient (P.component i) (P.gradient i) L)
+    (hL : 0 < L) (ha : 0 < a) (hsmall : a ≤ 1 / (4 * L)) (hB : 0 ≤ B)
+    (hlower : ∀ x, fstar ≤ P.F x) (X G : ℕ → NetworkState m E)
+    (hstep : ∀ n, X (n + 1) = decentralizedStep W a (X n) (G n))
+    (hlocal : ∀ n i, G n i = P.gradient i (X n i))
+    (hG : ∀ n, ‖networkCenter (G n)‖ ≤ B) {T : ℕ} (hT : 0 < T) :
+    (∑ n ∈ Finset.range T, ‖P.gradF (networkMean (X n))‖ ^ 2) / T ≤
+      4 * (P.F (networkMean (X 0)) - fstar + a * L ^ 2 *
+        ((‖networkCenter (X 0)‖ ^ 2 + T * ((a * B) ^ 2 / (1 - ρ))) / (1 - ρ))) / (a * T) := by
+  have hb (n : ℕ) : ‖networkMean (G n) - P.gradF (networkMean (X n))‖ ≤
+      L * ‖networkCenter (X n)‖ := by
+    simpa only [networkMean, FiniteSumProblem.gradF, hlocal] using
+      network_gradient_bias P.positive hL.le P.gradient (fun i => (hcomp i).2.2) (X n)
+  have hsum : (∑ n ∈ Finset.range T, ‖networkMean (G n) - P.gradF (networkMean (X n))‖ ^ 2) ≤
+      L ^ 2 * (∑ n ∈ Finset.range T, ‖networkCenter (X n)‖ ^ 2) := by
+    have hh := Finset.sum_le_sum (s := Finset.range T) (fun n _ =>
+      pow_le_pow_left₀ (norm_nonneg _) (hb n) 2)
+    simpa only [mul_pow, ← Finset.mul_sum] using hh
+  have hcons := decentralized_consensus_square_sum hW H ha.le hB X G hstep hG T
+  have herr := hsum.trans (mul_le_mul_of_nonneg_left hcons (sq_nonneg L))
+  have hr := decentralized_stationarity_rate hW (finite_sum_smooth P hcomp)
+    hL ha hsmall hlower X G hstep hT
+  apply hr.trans
+  apply div_le_div_of_nonneg_right _ (mul_nonneg ha.le (Nat.cast_nonneg T))
+  have hm := mul_le_mul_of_nonneg_left herr ha.le
   nlinarith
 
 end Objective

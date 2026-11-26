@@ -127,4 +127,38 @@ theorem kl_finite_length_and_convergence {f : E → ℝ} {grad : E → E} {xstar
   apply cauchySeq_of_summable_dist
   simpa only [dist_eq_norm, norm_sub_rev] using hs
 
+/-- Actual fixed-step smooth gradient descent has finite length and converges to a critical
+point. Sufficient descent and stopping at stationary iterates are derived, not assumed.
+The local KL neighborhood and value-band hypotheses remain explicit. -/
+theorem kl_gradient_descent_convergence {f : E → ℝ} {grad : E → E} {xstar : E}
+    {U : Set E} {φ dφ : ℝ → ℝ} {η L a : ℝ}
+    (H : HasKLInequality f grad xstar U φ dφ η)
+    (h : HasLipschitzGradient f grad L) (hL : 0 < L) (ha : 0 < a) (hsmall : a ≤ 1 / L)
+    (X : ℕ → E) (hstep : ∀ n, X (n + 1) = X n - a • grad (X n))
+    (hU : ∀ n, X n ∈ U) (hgap : ∀ n, f (X n) - f xstar ∈ Ico 0 η) :
+    Summable (fun n => ‖X (n + 1) - X n‖) ∧
+      (∑' n, ‖X (n + 1) - X n‖) ≤ 2 * φ (f (X 0) - f xstar) ∧
+      ∃ xlimit : E, Tendsto X atTop (𝓝 xlimit) ∧ grad xlimit = 0 := by
+  have hnorm (n : ℕ) : ‖X (n + 1) - X n‖ = a * ‖grad (X n)‖ := by
+    rw [hstep, sub_sub_cancel_left, norm_neg, norm_smul, Real.norm_eq_abs, abs_of_pos ha]
+  have hdes (n : ℕ) : f (X (n + 1)) ≤
+      f (X n) - (1 / 2 : ℝ) * ‖grad (X n)‖ * ‖X (n + 1) - X n‖ := by
+    rw [hnorm, hstep]
+    have hh := gd_one_step_descent h hL ha hsmall (X n)
+    nlinarith
+  have hstop (n : ℕ) (hn : grad (X n) = 0) : X (n + 1) = X n := by
+    rw [hstep, hn, smul_zero, sub_zero]
+  obtain ⟨hs, hb, xl, hl⟩ := kl_finite_length_and_convergence H
+    (by norm_num : (0 : ℝ) < 1 / 2) X hU hgap hdes hstop
+  refine ⟨hs, by simpa [div_eq_mul_inv, mul_comm] using hb, xl, hl, ?_⟩
+  have hglip : LipschitzWith ⟨L, h.1⟩ grad := lipschitzWith_iff_norm_sub_le.mpr h.2.2
+  have hgzero : Tendsto (fun n => ‖grad (X n)‖) atTop (𝓝 0) := by
+    have hz := hs.tendsto_atTop_zero.const_mul (1 / a)
+    have he (n : ℕ) : (1 / a) * ‖X (n + 1) - X n‖ = ‖grad (X n)‖ := by
+      rw [hnorm]
+      field_simp
+    simpa only [he, mul_zero] using hz
+  have hgcont := (hglip.continuous.tendsto xl).comp hl
+  exact norm_eq_zero.mp (tendsto_nhds_unique hgcont.norm hgzero)
+
 end OptLean4

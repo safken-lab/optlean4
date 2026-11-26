@@ -61,6 +61,66 @@ variable [IsProbabilityMeasure μ]
 variable {h : E → E} {z : E} {κ L σ : ℝ} {a : ℕ → ℝ}
 
 omit [CompleteSpace E] [IsProbabilityMeasure μ] in
+/-- Linear growth propagates the initial second moment through the actual recursion. No
+all-time moment assumption is needed when constructing a stochastic-approximation process. -/
+theorem sa_distance_integrable (X noise : ℕ → Ω → E)
+    (had : StronglyAdapted ℱ X)
+    (hstep : ∀ n ω, X (n + 1) ω = X n ω - a n • (h (X n ω) + noise n ω))
+    (hL : 0 ≤ L) (hgrowth : ∀ x, ‖h x‖ ≤ L * ‖x - z‖)
+    (hinit : Integrable (fun ω => ‖X 0 ω - z‖ ^ 2) μ)
+    (hnoise : ∀ n, Integrable (fun ω => ‖noise n ω‖ ^ 2) μ) (n : ℕ) :
+    Integrable (fun ω => ‖X n ω - z‖ ^ 2) μ := by
+  induction n with
+  | zero => exact hinit
+  | succ n ih =>
+    let K := 1 + |a n| * L
+    have hK : 0 ≤ K := by dsimp [K]; positivity
+    apply ((ih.const_mul (2 * K ^ 2)).add
+      ((hnoise n).const_mul (2 * (a n) ^ 2))).mono'
+      ((((had (n + 1)).mono (ℱ.le (n + 1))).sub stronglyMeasurable_const).norm.pow 2).aestronglyMeasurable
+    filter_upwards [] with ω
+    have he : X (n + 1) ω - z = (X n ω - z) - a n • (h (X n ω) + noise n ω) := by
+      rw [hstep]; abel
+    have hb : ‖X (n + 1) ω - z‖ ≤ K * ‖X n ω - z‖ + |a n| * ‖noise n ω‖ := by
+      rw [he]
+      have ht := norm_sub_le (X n ω - z) (a n • (h (X n ω) + noise n ω))
+      rw [norm_smul, Real.norm_eq_abs] at ht
+      have hu := mul_le_mul_of_nonneg_left
+        ((norm_add_le (h (X n ω)) (noise n ω)).trans
+          (add_le_add (hgrowth (X n ω)) (le_refl ‖noise n ω‖))) (abs_nonneg (a n))
+      dsimp [K]
+      nlinarith
+    have hs := (sq_le_sq₀ (norm_nonneg _) (add_nonneg
+      (mul_nonneg hK (norm_nonneg _)) (mul_nonneg (abs_nonneg _) (norm_nonneg _)))).mpr hb
+    change ‖‖X (n + 1) ω - z‖ ^ 2‖ ≤
+      2 * K ^ 2 * ‖X n ω - z‖ ^ 2 + 2 * (a n) ^ 2 * ‖noise n ω‖ ^ 2
+    rw [Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]
+    have hcross := sq_nonneg (K * ‖X n ω - z‖ - |a n| * ‖noise n ω‖)
+    simp only [add_sq, sub_sq, mul_pow, sq_abs] at hs hcross
+    nlinarith only [hs, hcross]
+
+/-- Build the process from an initial second moment and the noise laws; all later distance
+moments are proved from linear drift growth. -/
+def SAProcess.of_initial_moments (H : HasRootDrift h z κ L) (X noise : ℕ → Ω → E)
+    (had : StronglyAdapted ℱ X)
+    (hstep : ∀ n ω, X (n + 1) ω = X n ω - a n • (h (X n ω) + noise n ω))
+    (hinit : Integrable (fun ω => ‖X 0 ω - z‖ ^ 2) μ)
+    (hni : ∀ n, Integrable (noise n) μ)
+    (hns : ∀ n, Integrable (fun ω => ‖noise n ω‖ ^ 2) μ)
+    (hcenter : ∀ n, μ[noise n | ℱ n] =ᵐ[μ] 0)
+    (hvar : ∀ n, μ[fun ω => ‖noise n ω‖ ^ 2 | ℱ n] ≤ᵐ[μ] fun _ => σ ^ 2) :
+    SAProcess h z a σ ℱ μ where
+  X := X
+  noise := noise
+  step := hstep
+  adapted := had
+  distance_integrable := sa_distance_integrable X noise had hstep H.growth_nonneg H.growth hinit hns
+  noise_integrable := hni
+  noise_square_integrable := hns
+  centered := hcenter
+  variance := hvar
+
+omit [CompleteSpace E] [IsProbabilityMeasure μ] in
 /-- The actual update and drift bounds give a pathwise squared-distance estimate. -/
 theorem SAProcess.distance_step (P : SAProcess h z a σ ℱ μ)
     (H : HasRootDrift h z κ L) (ha : ∀ n, 0 ≤ a n) (n : ℕ) (ω : Ω) :

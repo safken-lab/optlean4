@@ -62,6 +62,32 @@ theorem fenchel_young_equality_iff_subgradient (f : E → ℝ) (g x : E)
       linarith
     · exact le_csSup hb (Set.mem_range_self x)
 
+/-- A nontrivial finite-conjugate witness: the squared norm has conjugate one quarter of the
+squared dual norm. Boundedness is proved, so the real-supremum hypotheses are inhabited. -/
+theorem fenchel_conjugate_norm_sq (y : E) :
+    BddAbove (Set.range (fun x : E => inner ℝ y x - ‖x‖ ^ 2)) ∧
+      fenchelConjugate (fun x : E => ‖x‖ ^ 2) y = ‖y‖ ^ 2 / 4 := by
+  have hu (x : E) : inner ℝ y x - ‖x‖ ^ 2 ≤ ‖y‖ ^ 2 / 4 := by
+    have hh := sq_nonneg ‖x - (1 / 2 : ℝ) • y‖
+    rw [norm_sub_sq_real, norm_smul, Real.norm_eq_abs, inner_smul_right,
+      real_inner_comm y x] at hh
+    norm_num at hh
+    nlinarith
+  have hb : BddAbove (Set.range (fun x : E => inner ℝ y x - ‖x‖ ^ 2)) := by
+    refine ⟨‖y‖ ^ 2 / 4, ?_⟩
+    rintro _ ⟨x, rfl⟩
+    exact hu x
+  refine ⟨hb, le_antisymm ?_ ?_⟩
+  · apply csSup_le (Set.range_nonempty _)
+    rintro _ ⟨x, rfl⟩
+    exact hu x
+  · have hh := le_csSup hb (Set.mem_range_self ((1 / 2 : ℝ) • y))
+    change inner ℝ y ((1 / 2 : ℝ) • y) - ‖(1 / 2 : ℝ) • y‖ ^ 2 ≤
+      fenchelConjugate (fun x : E => ‖x‖ ^ 2) y at hh
+    rw [inner_smul_right, real_inner_self_eq_norm_sq, norm_smul, Real.norm_eq_abs] at hh
+    norm_num at hh
+    nlinarith
+
 variable [CompleteSpace E]
 
 /-- The gradient of a differentiable convex objective is a subgradient. -/

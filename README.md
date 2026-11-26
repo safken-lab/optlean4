@@ -55,16 +55,16 @@ does not justify substituting an iterate correlated with its oracle noise.
 | `OptLean4.Adaptive.Adam` | Projected AMSGrad process, paper-compatible schedules, moment invariants, weighted effective-step sum, online regret, feasible averages and static convergence |
 | `OptLean4.Robust.ClippedSGD` | Radial clipping, norm cap, measurability and integrability, finite-variance bias/second-moment bounds, expected clipped descent |
 | `OptLean4.Minimax.Extragradient` | Monotone/Lipschitz operators, two-evaluation update, distance decrease, comparator VI rate and bounded-test-set supremum gap |
-| `OptLean4.Duality.Fenchel` | Finite-valued conjugates, Fenchel–Young inequality and subgradient equivalence, conjugate convexity |
+| `OptLean4.Duality.Fenchel` | Finite-valued conjugates, Fenchel–Young inequality and subgradient equivalence, conjugate convexity, squared-norm conjugate witness |
 | `OptLean4.Duality.Lagrange` | Real-valued dual infima, weak duality, KKT stationarity and primal-dual optimality certificates |
 | `OptLean4.Accelerated.Nesterov` | Recursive coupled updates, convex quadratic rate, strongly convex energy contraction and geometric rate |
 | `OptLean4.Constrained.FrankWolfe` | Exact linear oracle, attained gap, feasible updates, smooth descent and inverse-time rate |
 | `OptLean4.PrimalDual.ChambollePock` | Exact proximal optimality, primal-first extrapolated updates, block energy telescope and ergodic saddle gap |
-| `OptLean4.SecondOrder.SelfConcordant` | Actual Hessians, local seminorms, Hessian comparison geometry, Taylor integration, damped descent and local Newton decrement convergence |
+| `OptLean4.SecondOrder.SelfConcordant` | Actual Hessians, local seminorms, Hessian comparisons, standard and conservative damped descent, local Newton decrement convergence |
 | `OptLean4.SecondOrder.CubicNewton` | Indefinite Hessians, cubic Taylor model, global model minimizers, derived stationarity and nonconvex descent |
 | `OptLean4.StochasticApproximation.RobbinsSiegmund` | Predictable localization, full almost-supermartingale theorem with pathwise summable random errors, deterministic corollary |
-| `OptLean4.StochasticApproximation.SA` | Actual Robbins–Monro updates, coercive drift, derived conditional distance recurrence, almost-sure and mean-square root convergence |
-| `OptLean4.NonConvex.KurdykaLojasiewicz` | Concave desingularizers, certified local KL inequality, finite path length and iterate convergence |
+| `OptLean4.StochasticApproximation.SA` | Actual Robbins–Monro updates, propagated initial moments, coercive drift, conditional distance recurrence, almost-sure and mean-square root convergence |
+| `OptLean4.NonConvex.KurdykaLojasiewicz` | Concave desingularizers, local KL inequality, finite path length, and critical-limit convergence for actual gradient descent |
 | `OptLean4.Distributed.DecentralizedSGD` | Product ℓ² network geometry, double stochasticity, exact average update, spectral consensus, mean-square consensus, local-gradient bias and objective stationarity |
 | `OptLean4` | Public entry point importing all modules |
 
@@ -346,13 +346,17 @@ compatibility. No equivalence with a third-derivative definition is proved.
 The local norm can be a seminorm; a supplied Newton direction must solve the
 actual Hessian equation. Existence of such directions is not asserted.
 
-The self-concordant analysis uses conservative, explicit constants:
+The original self-concordant analysis uses conservative, explicit constants:
 damping `1/(1+2δ)` decreases the objective by at least
 `δ²/(2(1+2δ))`; a full step has
 `δ_next ≤ δ²/(1−δ)³`, hence `δ_next ≤ 3δ²` for `δ ≤ 1/4`.
 Repeated full steps stay in that neighborhood and their decrements tend to
 zero. These are comparison-based variants, not the sharper standard damping
 and decrement constants in Nesterov's §4.1.
+The audit also adds `standardDampedNewtonStep` with the standard `1/(1+δ)`
+step size. A sharper local upper model, derived by tracking the intermediate
+Hessian radius, proves decrease at least `δ²/(2(1+δ))`. This uses the standard
+update but does not claim the sharper logarithmic decrease `δ − log(1+δ)`.
 
 Cubic Newton proves the `L/6` Taylor remainder and derives model stationarity
 from global minimization. It first obtains the standard bounds
@@ -378,6 +382,9 @@ variance bound. Coercivity and linear growth of the drift imply the distance
 recurrence. Nonnegative steps with divergent sum and summable squares give
 almost-sure and mean-square convergence to the certified root. Mean-square
 convergence is proved separately from the integrated recurrence.
+`SAProcess.of_initial_moments` removes the need for callers to supply moments
+at every iterate: `sa_distance_integrable` propagates the initial second moment
+using the actual recursion, linear drift growth, and individual noise moments.
 
 Phase 11's KL result uses a continuous **concave** desingularizer, with positive
 derivative only at positive gaps, as in
@@ -388,6 +395,10 @@ wandering and application of the local inequality outside its domain. Sufficient
 descent gives total path length at most `φ(f(X₀) − f(xstar))/c` and convergence to
 a limit. The theorem does not identify that limit with `xstar` or assert its
 criticality without further hypotheses.
+For actual fixed-step gradient descent with `0 < a ≤ 1/L`, the new
+`kl_gradient_descent_convergence` derives sufficient descent and stationary
+stopping, and proves that the limit is critical. Its path-length bound is
+`2 φ(f(X₀) − f(xstar))`; neighborhood and value-band invariance remain explicit.
 
 The decentralized module uses `PiLp 2` for the node vectors; take
 `E = EuclideanSpace ℝ (Fin d)` for `m` nodes in dimension `d`. Double stochasticity
@@ -403,10 +414,42 @@ stationarity guarantees, not a formalization of the full stochastic complexity
 theorem of [Lian et al.](https://proceedings.neurips.cc/paper_files/paper/2017/file/f75526659f31040afeb61cb7133e4e6d-Paper.pdf).
 In particular, our `ρ` denotes norm contraction, whereas that paper uses a squared
 spectral quantity.
+`decentralized_gradient_stationarity_rate` closes the direction-error term for
+actual component-gradient updates of a `FiniteSumProblem`. Writing `e₀` for
+initial disagreement and `Δ₀` for the initial average-objective gap, its bound
+is algebraically
+`4Δ₀/(aT) + 4L²e₀²/((1−ρ)T) + 4L²a²B²/(1−ρ)²`, under bounded centered local
+directions `B` and `0 < a ≤ 1/(4L)`. This is an explicit deterministic rate,
+not the stochastic noise/heterogeneity complexity theorem in Lian et al.
+
+### Phase 7–11 specification audit
+
+The audit checked public hypotheses, process fields, update equations, rate
+constants, index ranges, real supremum/infimum side conditions, and the cited
+source variants. No contradictory parameter assumptions or convergence
+conclusions hidden in process fields were found. The following distinctions
+and improvements are material:
+
+| Phase | Audit result |
+| --- | --- |
+| 7 | Real conjugates and dual infima require explicit finiteness. Convex KKT derives Lagrangian minimization from actual stationarity. The squared-norm conjugate now supplies a proved, nontrivial finiteness witness. |
+| 8 | Accelerated, Frank–Wolfe, and PDHG rates follow from actual updates. Frank–Wolfe's positive-horizon restriction is necessary. PDHG uses the requested primal-first order and finite-valued proximal objectives; the paper's extended-real and iterate-convergence claims are not implied. |
+| 9 | Added standard Newton damping alongside the conservative variant. The Hessian-comparison predicate is explicit and no third-derivative equivalence is claimed. Cubic Newton retains the requested coefficient and derives stationarity from model minimization with an indefinite Hessian. |
+| 10 | The full random-error Robbins–Siegmund theorem keeps almost-sure summability, with no expectation-summability substitution. SA now derives all-time iterate moments from initial data. |
+| 11 | Added critical-limit convergence for actual fixed-step gradient descent and a closed decentralized component-gradient rate. Generic finite length, consensus, and stationarity remain separate conclusions with their necessary assumptions. |
+
+Two restrictions prevent false conclusions. A flat objective permits arbitrary
+motion under the generic KL descent inequality unless stationary iterates stop.
+Likewise, a zero Hessian and constant objective permit Newton directions in the
+kernel: their decrements vanish even while iterates wander. Thus the general
+seminorm Newton theorem asserts decrement convergence, not iterate convergence.
+Almost-sure summability is also genuinely weaker than summability of expectations:
+if `P(N=n)=2^(-n-1)` and `ξₙ=2^n 1{N=n}`, every path has one finite error while
+every `E[ξₙ]=1/2`. The Robbins–Siegmund proof preserves this distinction.
 
 ## Public theorem inventory
 
-The library has 287 public theorems: 34 from v0.1 and 253 added in the
+The library has 295 public theorems: 34 from v0.1 and 261 added in the
 extension phases, across 25 new source modules. All names below are in the
 `OptLean4` namespace. The module table above describes definitions and algorithms;
 this inventory includes the supporting theorems as well as the principal rates.
@@ -431,14 +474,14 @@ this inventory includes the supporting theorems as well as the principal rates.
 | [Adaptive/Adam](OptLean4/Adaptive/Adam.lean) | 24 | `AMSGradParameters.beta1_lt_one`, `AMSGradParameters.beta_bounds`, `AMSGradParameters.stepSize_pos`, `diagonal_projection_distance_le`, `AMSGradProcess.vhat_mono_step`, `AMSGradProcess.momentum_bound`, `AMSGradProcess.variance_bounds`, `AMSGradProcess.max_variance_bounds`, `AMSGradProcess.momentum_variance_bound`, `AMSGradProcess.weight_nonneg`, `AMSGradProcess.weight_mono`, `AMSGradProcess.weight_bound`, `AMSGradProcess.metricWeight_mono`, `AMSGradProcess.step_metric`, `AMSGradProcess.momentum_eq_zero_of_weight_eq_zero`, `AMSGradProcess.effective_ratio_bound`, `amsgrad_effective_step_sum_lemma`, `AMSGradParameters.beta_sum_le`, `AMSGradProcess.momentum_distance_step`, `AMSGradProcess.momentum_regret_bound`, `AMSGradProcess.gradient_momentum_pairing`, `amsgrad_online_regret`, `amsgrad_convex_convergence`, `AMSGradProcess.ergodicAverage_mem` |
 | [Robust/ClippedSGD](OptLean4/Robust/ClippedSGD.lean) | 12 | `clipGrad_norm_le`, `clipGrad_residual_norm`, `clipGrad_zero`, `clipGrad_residual_le`, `clipGrad_error_sq_le`, `clipGrad_residual_quadratic`, `clipGrad_aestronglyMeasurable`, `clipGrad_integrable`, `clipGrad_square_integrable`, `clipGrad_bias_variance_bound_of_pos`, `clipGrad_bias_variance_bound`, `clipped_sgd_one_step` |
 | [Minimax/Extragradient](OptLean4/Minimax/Extragradient.lean) | 6 | `extragradient_distance_identity`, `extragradient_pairing_step`, `extragradient_one_step`, `extragradient_vi_step`, `extragradient_ergodic_vi_rate`, `extragradient_bounded_gap_rate` |
-| [Duality/Fenchel](OptLean4/Duality/Fenchel.lean) | 4 | `fenchel_young_inequality`, `fenchel_conjugate_convexOn`, `fenchel_young_equality_iff_subgradient`, `isSubgradient_of_convex_gradient` |
+| [Duality/Fenchel](OptLean4/Duality/Fenchel.lean) | 5 | `fenchel_young_inequality`, `fenchel_conjugate_convexOn`, `fenchel_young_equality_iff_subgradient`, `fenchel_conjugate_norm_sq`, `isSubgradient_of_convex_gradient` |
 | [Duality/Lagrange](OptLean4/Duality/Lagrange.lean) | 5 | `weak_duality`, `convex_stationary_minimizes`, `kkt_implies_zero_duality_gap`, `convex_kkt_zero_duality_gap`, `convex_kkt_primal_dual_optimal` |
 | [Accelerated/Nesterov](OptLean4/Accelerated/Nesterov.lean) | 9 | `nesterovTheta_bounds`, `nesterovPotential_nonneg`, `nesterov_convex_one_step`, `nesterov_convex_potential_step`, `nesterov_convex_rate`, `norm_affine_combination_sq`, `nesterov_strong_energy_step`, `nesterov_strongly_convex_step`, `nesterov_strongly_convex_rate` |
 | [Constrained/FrankWolfe](OptLean4/Constrained/FrankWolfe.lean) | 7 | `fwStepSize_bounds`, `fwGap_eq_oracle`, `fwGap_bounds_objective`, `frank_wolfe_one_step`, `FrankWolfeProcess.feasible`, `FrankWolfeProcess.gap_step`, `frank_wolfe_rate` |
 | [PrimalDual/ChambollePock](OptLean4/PrimalDual/ChambollePock.lean) | 8 | `IsProxStep.comparator`, `IsProxStep.minimizes`, `pdhgEnergy_nonneg`, `pdhg_energy_identity`, `PDHGProcess.energy_step`, `PDHGProcess.gap_sum`, `pdhgGap_convex`, `chambolle_pock_ergodic_rate` |
-| [SecondOrder/SelfConcordant](OptLean4/SecondOrder/SelfConcordant.lean) | 16 | `localNorm_sq`, `localNorm_nonneg`, `localNormSq_smul`, `localNorm_smul`, `scalar_derivative_affine_upper`, `scalar_second_derivative_upper`, `SecondDerivativeInfo.taylor_upper`, `IsSelfConcordant.local_upper`, `SecondDerivativeInfo.gradient_remainder_pairing`, `newton_direction_pairing`, `damped_newton_descent`, `IsSelfConcordant.gradient_remainder`, `newton_decrement_quadratic`, `newton_decrement_quarter_ball`, `isSelfConcordant_of_constant_hessian`, `newton_local_convergence` |
+| [SecondOrder/SelfConcordant](OptLean4/SecondOrder/SelfConcordant.lean) | 19 | `localNorm_sq`, `localNorm_nonneg`, `localNormSq_smul`, `localNorm_smul`, `scalar_derivative_affine_upper`, `scalar_second_derivative_upper`, `SecondDerivativeInfo.taylor_upper`, `IsSelfConcordant.local_upper`, `SecondDerivativeInfo.gradient_remainder_pairing`, `newton_direction_pairing`, `damped_newton_descent`, `IsSelfConcordant.gradient_remainder`, `newton_decrement_quadratic`, `newton_decrement_quarter_ball`, `isSelfConcordant_of_constant_hessian`, `newton_local_convergence`, `scalar_derivative_rational_upper`, `IsSelfConcordant.local_upper_standard`, `standard_damped_newton_descent` |
 | [SecondOrder/CubicNewton](OptLean4/SecondOrder/CubicNewton.lean) | 15 | `HasLipschitzHessian.pairing`, `cubic_model_stationarity`, `cubic_model_linear_nonpos`, `cubic_model_decrease`, `cubic_taylor_upper`, `gradient_taylor_remainder`, `cubic_newton_descent`, `cubic_newton_gradient_bound`, `cubic_newton_stationarity_descent_coarse`, `scalar_derivative_affine_interval`, `integral_quadratic_polynomial`, `scalar_cubic_remainder_tradeoff`, `cubic_taylor_gradient_tradeoff`, `cubic_newton_stationarity_descent`, `cubic_newton_gradient_descent` |
 | [StochasticApproximation/RobbinsSiegmund](OptLean4/StochasticApproximation/RobbinsSiegmund.lean) | 18 | `rsScale_succ`, `rsScale_one_le`, `rsScale_pos`, `rsScale_monotone`, `rsPrefix_succ`, `rsLocalized_eq`, `rsLocalized_lower`, `rsScale_stronglyMeasurable`, `rsPrefix_stronglyMeasurable`, `rsPrefix_integrable`, `supermartingale_bounded_below_converges`, `rsLocalized_supermartingale`, `supermartingale_predictable_lower_converges`, `robbins_siegmund_additive`, `rsScale_le_exp`, `robbins_siegmund`, `robbins_siegmund_deterministic`, `tendsto_zero_of_weighted_summable` |
-| [StochasticApproximation/SA](OptLean4/StochasticApproximation/SA.lean) | 7 | `HasRootDrift.root`, `SAProcess.distance_step`, `SAProcess.centered_pairing`, `SAProcess.conditional_distance_step`, `SAProcess.almost_sure_convergence`, `SAProcess.mean_square_step`, `SAProcess.mean_square_convergence` |
-| [NonConvex/KurdykaLojasiewicz](OptLean4/NonConvex/KurdykaLojasiewicz.lean) | 4 | `KLDesingularizer.support`, `KLDesingularizer.nonneg`, `kl_length_step`, `kl_finite_length_and_convergence` |
-| [Distributed/DecentralizedSGD](OptLean4/Distributed/DecentralizedSGD.lean) | 25 | `networkMean_sub`, `networkMean_smul`, `networkMean_broadcast`, `networkBroadcast_sub`, `networkBroadcast_smul`, `networkCenter_sub`, `networkCenter_smul`, `networkMean_mix`, `networkMix_broadcast`, `consensus_average_preserved`, `networkCenter_step`, `consensus_error_step`, `decentralized_consensus_bound`, `consensus_square_step`, `decentralized_consensus_convergence`, `gossip_convergence`, `uniform_doubly_stochastic`, `uniform_networkMix`, `uniform_consensus_contraction`, `decentralized_expected_square_step`, `decentralized_mean_square_consensus`, `network_gradient_bias`, `perturbed_gradient_descent_step`, `decentralized_stationarity_bound`, `decentralized_stationarity_rate` |
+| [StochasticApproximation/SA](OptLean4/StochasticApproximation/SA.lean) | 8 | `HasRootDrift.root`, `sa_distance_integrable`, `SAProcess.distance_step`, `SAProcess.centered_pairing`, `SAProcess.conditional_distance_step`, `SAProcess.almost_sure_convergence`, `SAProcess.mean_square_step`, `SAProcess.mean_square_convergence` |
+| [NonConvex/KurdykaLojasiewicz](OptLean4/NonConvex/KurdykaLojasiewicz.lean) | 5 | `KLDesingularizer.support`, `KLDesingularizer.nonneg`, `kl_length_step`, `kl_finite_length_and_convergence`, `kl_gradient_descent_convergence` |
+| [Distributed/DecentralizedSGD](OptLean4/Distributed/DecentralizedSGD.lean) | 27 | `networkMean_sub`, `networkMean_smul`, `networkMean_broadcast`, `networkBroadcast_sub`, `networkBroadcast_smul`, `networkCenter_sub`, `networkCenter_smul`, `networkMean_mix`, `networkMix_broadcast`, `consensus_average_preserved`, `networkCenter_step`, `consensus_error_step`, `decentralized_consensus_bound`, `consensus_square_step`, `decentralized_consensus_convergence`, `gossip_convergence`, `uniform_doubly_stochastic`, `uniform_networkMix`, `uniform_consensus_contraction`, `decentralized_expected_square_step`, `decentralized_mean_square_consensus`, `network_gradient_bias`, `decentralized_consensus_square_sum`, `perturbed_gradient_descent_step`, `decentralized_stationarity_bound`, `decentralized_stationarity_rate`, `decentralized_gradient_stationarity_rate` |

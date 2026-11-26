@@ -370,4 +370,110 @@ theorem newton_local_convergence {f : E → ℝ} {grad : E → E}
     (by norm_num : (0 : ℝ) ≤ 3 / 4) (by norm_num : (3 / 4 : ℝ) < 1)).mul_const (δ 0)
   exact squeeze_zero hp (fun k => (hb k).1) (by simpa using ht)
 
+/-- Integrating a rational Hessian bound gives the corresponding first-derivative bound. -/
+theorem scalar_derivative_rational_upper {p q : ℝ → ℝ} {r : ℝ}
+    (hd : ∀ t, HasDerivAt p (q t) t) (hr : 0 ≤ r) (hr₁ : r < 1)
+    (hq : ∀ t ∈ Icc (0 : ℝ) 1, q t ≤ r ^ 2 / (1 - r * t) ^ 2)
+    {t : ℝ} (ht : t ∈ Icc (0 : ℝ) 1) :
+    p t ≤ p 0 + r ^ 2 * t / (1 - r * t) := by
+  let F := fun u => p 0 + r ^ 2 * u / (1 - r * u) - p u
+  have hden (u : ℝ) (hu : u ∈ Icc (0 : ℝ) 1) : 0 < 1 - r * u := by
+    have hh := mul_le_mul_of_nonneg_left hu.2 hr
+    nlinarith
+  have hF (u : ℝ) (hu : u ∈ Icc (0 : ℝ) 1) :
+      HasDerivAt F (r ^ 2 / (1 - r * u) ^ 2 - q u) u := by
+    have hh := (((hasDerivAt_id u).const_mul (r ^ 2)).div
+      ((hasDerivAt_const u 1).sub ((hasDerivAt_id u).const_mul r)) (ne_of_gt (hden u hu)))
+    convert! (hh.const_add (p 0)).sub (hd u) using 1
+    simp only [Pi.sub_apply, id_eq]
+    ring
+  have hm : MonotoneOn F (Icc (0 : ℝ) 1) :=
+    monotoneOn_of_hasDerivWithinAt_nonneg (convex_Icc 0 1)
+      (fun u hu => (hF u hu).continuousAt.continuousWithinAt)
+      (fun u hu => (hF u (interior_subset hu)).hasDerivWithinAt)
+      (fun u hu => sub_nonneg.mpr (hq u (interior_subset hu)))
+  have hh := hm (show (0 : ℝ) ∈ Icc 0 1 by constructor <;> norm_num) ht ht.1
+  simp only [F, mul_zero, sub_zero, zero_div, add_zero, sub_self] at hh
+  linarith
+
+/-- Using the Hessian bound at each intermediate radius improves the local quadratic model
+from a squared denominator to a single denominator. -/
+theorem IsSelfConcordant.local_upper_standard {f : E → ℝ} {grad : E → E}
+    {hess : E → (E →L[ℝ] E)} (h : IsSelfConcordant f grad hess) (x s : E)
+    (hs : localNorm hess x s < 1) :
+    f (x + s) ≤ f x + inner ℝ (grad x) s +
+      localNorm hess x s ^ 2 / (2 * (1 - localNorm hess x s)) := by
+  let r := localNorm hess x s
+  have hr : 0 ≤ r := localNorm_nonneg _ _ _
+  have hf (t : ℝ) : HasDerivAt (fun t : ℝ => f (x + t • s))
+      (inner ℝ (grad (x + t • s)) s) t := by
+    convert! (h.gradient (x + t • s)).hasFDerivAt.comp_hasDerivAt t
+      (((hasDerivAt_id t).smul_const s).const_add x) using 1
+    simp
+  have hp (t : ℝ) : HasDerivAt (fun t : ℝ => inner ℝ (grad (x + t • s)) s)
+      (inner ℝ s (hess (x + t • s) s)) t := by
+    have hd := (h.hessian (x + t • s)).comp_hasDerivAt t
+      (((hasDerivAt_id t).smul_const s).const_add x)
+    simpa [real_inner_comm s] using hd.inner ℝ (hasDerivAt_const t s)
+  have hq (t : ℝ) (ht : t ∈ Icc (0 : ℝ) 1) :
+      inner ℝ s (hess (x + t • s) s) ≤ r ^ 2 / (1 - r * t) ^ 2 := by
+    have he : localNorm hess x (t • s) = t * r := by
+      rw [localNorm_smul, abs_of_nonneg ht.1]
+    have htr : localNorm hess x (t • s) < 1 := by
+      rw [he]
+      have hh := mul_le_mul_of_nonneg_right ht.2 hr
+      change r < 1 at hs
+      nlinarith
+    have hh := h.upper x (t • s) htr 1 (by constructor <;> norm_num) s
+    have heq : localNormSq hess x s = r ^ 2 := (localNorm_sq h.toHessianInfo x s).symm
+    rw [he, heq] at hh
+    simpa only [one_smul, localNormSq, r, mul_comm] using hh
+  have hbound (t : ℝ) (ht : t ∈ Ioo (0 : ℝ) 1) :
+      inner ℝ (grad (x + t • s)) s ≤ inner ℝ (grad x) s + (r ^ 2 / (1 - r)) * t := by
+    have hh := scalar_derivative_rational_upper hp hr hs hq ⟨ht.1.le, ht.2.le⟩
+    have hden : 1 - r ≤ 1 - r * t := by nlinarith [mul_nonneg hr (sub_nonneg.mpr ht.2.le)]
+    have hi := div_le_div_of_nonneg_left (mul_nonneg (sq_nonneg r) ht.1.le)
+      (sub_pos.mpr hs) hden
+    simp only [zero_smul, add_zero] at hh
+    have he : r ^ 2 * t / (1 - r) = (r ^ 2 / (1 - r)) * t := by ring
+    rw [he] at hi
+    linarith
+  have hh := scalar_derivative_affine_upper hf (by norm_num : (0 : ℝ) ≤ 1) hbound
+  simpa [r, div_div, mul_comm] using hh
+
+omit [CompleteSpace E] in
+/-- The standard self-concordant Newton damping `1 / (1 + δ)`. -/
+noncomputable def standardDampedNewtonStep (hess : E → (E →L[ℝ] E)) (x d : E) : E :=
+  x + (1 / (1 + localNorm hess x d)) • d
+
+/-- Standard Newton damping decreases the objective by at least `δ² / (2(1+δ))`.
+The logarithmic sharp paper bound is stronger; this estimate uses the same update. -/
+theorem standard_damped_newton_descent {f : E → ℝ} {grad : E → E}
+    {hess : E → (E →L[ℝ] E)} (h : IsSelfConcordant f grad hess) {x d : E}
+    (hd : IsNewtonDirection grad hess x d) :
+    f (standardDampedNewtonStep hess x d) ≤
+      f x - localNorm hess x d ^ 2 / (2 * (1 + localNorm hess x d)) := by
+  let δ := localNorm hess x d
+  have hδ : 0 ≤ δ := localNorm_nonneg _ _ _
+  have hp : 0 < 1 + δ := by positivity
+  have hr : localNorm hess x ((1 / (1 + δ)) • d) = δ / (1 + δ) := by
+    rw [localNorm_smul, abs_of_pos (one_div_pos.mpr hp)]
+    change (1 / (1 + δ)) * δ = δ / (1 + δ)
+    ring
+  have hs : localNorm hess x ((1 / (1 + δ)) • d) < 1 := by
+    rw [hr]
+    exact (div_lt_one hp).mpr (by linarith)
+  have hh := h.local_upper_standard x ((1 / (1 + δ)) • d) hs
+  rw [inner_smul_right, newton_direction_pairing h.toHessianInfo hd, hr] at hh
+  have he : 1 - δ / (1 + δ) = 1 / (1 + δ) := by field_simp; ring
+  have hq : (δ / (1 + δ)) ^ 2 / (2 * (1 - δ / (1 + δ))) = δ ^ 2 / (2 * (1 + δ)) := by
+    rw [he]
+    field_simp
+  change f (standardDampedNewtonStep hess x d) ≤
+    f x + (1 / (1 + δ)) * (-δ ^ 2) + (δ / (1 + δ)) ^ 2 / (2 * (1 - δ / (1 + δ))) at hh
+  rw [hq] at hh
+  have hi : (1 / (1 + δ)) * δ ^ 2 = 2 * (δ ^ 2 / (2 * (1 + δ))) := by field_simp
+  change f (standardDampedNewtonStep hess x d) ≤ f x - δ ^ 2 / (2 * (1 + δ))
+  nlinarith only [hh, hi]
+
 end OptLean4
