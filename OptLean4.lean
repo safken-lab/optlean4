@@ -8,6 +8,9 @@ public import OptLean4.Tools.Recurrences
 public import OptLean4.Tools.ConvexSmooth
 public import OptLean4.Stochastic.Trajectory
 public import OptLean4.Stochastic.SGDRates
+public import OptLean4.FiniteSum.Basic
+public import OptLean4.FiniteSum.SVRG
+public import OptLean4.FiniteSum.SAGA
 
 /-! # OptLean4
 

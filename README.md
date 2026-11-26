@@ -45,6 +45,9 @@ does not justify substituting an iterate correlated with its oracle noise.
 | `OptLean4.Tools.ConvexSmooth` | Native convex gradient support, gradient monotonicity, convex-smooth interpolation, Baillon–Haddad cocoercivity |
 | `OptLean4.Stochastic.Trajectory` | Measurable sampled recursion, filtered conditional oracles, tower-property descent, independent minibatch variance reduction |
 | `OptLean4.Stochastic.SGDRates` | Weighted nonconvex stationarity, explicit horizon-tuned rate, PL inverse-time rate, Jensen-based convex weighted-average rate |
+| `OptLean4.FiniteSum.Basic` | Certified component objectives, differentiation and smoothness of averages, variance decomposition, control-variate and gradient-gap bounds |
+| `OptLean4.FiniteSum.SVRG` | Unbiased estimator, `4L` second-moment bound, distance progress, sampled epoch interface and explicit epoch factor |
+| `OptLean4.FiniteSum.SAGA` | Iterate/table state, table refresh update, unbiased estimator, objective-gap plus table-error second-moment bound |
 | `OptLean4` | Public entry point importing all modules |
 
 Every public definition and theorem is documented in its source file.
@@ -134,7 +137,7 @@ declarations for the library.
 
 ## Extension progress and mathematical specifications
 
-Phases 1 and 2 are implemented. `geom_series_bound` requires a nonnegative forcing
+Phases 1–3 are implemented. `geom_series_bound` requires a nonnegative forcing
 term: without it, the requested bound can fail already at time zero.
 `diminishing_step_rate` uses the explicit constant
 `max (γ * a 0) (β² * C / (μβ - 1))`.
@@ -161,8 +164,17 @@ The convex ergodic theorem bounds the expected objective at the actual weighted
 average, using finite-sum Jensen. It holds against any fixed comparator, hence
 also against a minimizer, and derives the required integrability from moments.
 
-For the forthcoming AMSGrad phase, the agreed specification is the precise
-paper variant: projected updates, inverse-square-root steps, decaying first
+SVRG's epoch interface includes an actual sampled recursion and a fresh-uniform
+transition law for arbitrary integrable test functions. Objective, distance,
+and trial-distance integrability are explicit hypotheses. The epoch output
+expectation is represented by the uniform finite average of inner-iterate
+expectations. The requested factor is proved, but a strict contraction requires
+the additional parameter choice `svrgContractionFactor μ L η m < 1`;
+`η < 1/(4L)` alone does not imply this. SAGA's bound is
+`4L (F(x) - F(z)) + 2 mean_i ‖g_i(table_i) - g_i(z)‖²`.
+
+For the forthcoming AMSGrad phase, the agreed specification follows the
+[Reddi–Kale–Kumar paper](https://www.satyenkale.com/papers/amsgrad.pdf): projected updates, inverse-square-root steps, decaying first
 moment weights, and `β₁ < √β₂`. Its effective-step sum must include the step
 weights; an unweighted sum can grow linearly even with constant gradients.
 These changes will be reflected in the formal theorem statements.
@@ -171,6 +183,8 @@ References for these tools:
 
 - Bottou, Curtis, and Nocedal, [Optimization Methods for Large-Scale Machine Learning](https://leon.bottou.org/publications/pdf/tr-optml-2016.pdf), SIAM Review 60(2), 2018; diminishing-step recurrence analysis.
 - Bauschke and Combettes, [The Baillon–Haddad Theorem Revisited](https://arxiv.org/abs/0906.0807), Journal of Convex Analysis 17, 2010; convex smoothness and cocoercivity.
+- Johnson and Zhang, [Accelerating Stochastic Gradient Descent using Predictive Variance Reduction](https://proceedings.neurips.cc/paper/2013/file/ac1dd209cbcc5e5d1c6e28598e8cbbe8-Paper.pdf), NeurIPS 2013; SVRG.
+- Defazio, Bach, and Lacoste-Julien, [SAGA: A Fast Incremental Gradient Method With Support for Non-Strongly Convex Composite Objectives](https://proceedings.neurips.cc/paper_files/paper/2014/file/937964195d6fb3a55cd7cc578165f058-Paper.pdf), NeurIPS 2014.
 
 To download only the cache needed by this project:
 
