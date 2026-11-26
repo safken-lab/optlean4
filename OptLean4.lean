@@ -6,6 +6,8 @@ public import OptLean4.Deterministic.GradDescent
 public import OptLean4.Stochastic.SGD
 public import OptLean4.Tools.Recurrences
 public import OptLean4.Tools.ConvexSmooth
+public import OptLean4.Stochastic.Trajectory
+public import OptLean4.Stochastic.SGDRates
 
 /-! # OptLean4
 

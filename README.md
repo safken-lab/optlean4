@@ -43,6 +43,8 @@ does not justify substituting an iterate correlated with its oracle noise.
 | `OptLean4.Stochastic.SGD` | Objective integrability, expected descent, fresh-sample processes, PL/strongly convex noise-ball rates, convex average-gap bound |
 | `OptLean4.Tools.Recurrences` | Geometric forcing bounds, explicit inverse-time recurrence constants, positive-weight minimum bounds |
 | `OptLean4.Tools.ConvexSmooth` | Native convex gradient support, gradient monotonicity, convex-smooth interpolation, Baillon–Haddad cocoercivity |
+| `OptLean4.Stochastic.Trajectory` | Measurable sampled recursion, filtered conditional oracles, tower-property descent, independent minibatch variance reduction |
+| `OptLean4.Stochastic.SGDRates` | Weighted nonconvex stationarity, explicit horizon-tuned rate, PL inverse-time rate, Jensen-based convex weighted-average rate |
 | `OptLean4` | Public entry point importing all modules |
 
 Every public definition and theorem is documented in its source file.
@@ -132,7 +134,7 @@ declarations for the library.
 
 ## Extension progress and mathematical specifications
 
-Phase 1 is implemented. `geom_series_bound` requires a nonnegative forcing
+Phases 1 and 2 are implemented. `geom_series_bound` requires a nonnegative forcing
 term: without it, the requested bound can fail already at time zero.
 `diminishing_step_rate` uses the explicit constant
 `max (γ * a 0) (β² * C / (μβ - 1))`.
@@ -142,6 +144,28 @@ term: without it, the requested bound can fail already at time zero.
 Merely being a global lower bound is insufficient: for `f(x) = x²`, `g(x) = 2x`,
 `μ = 2`, and `f_star = -1`, the proposed inequality at zero would be `2 ≤ 0`.
 The attained-value version reuses the already proved strong-convexity-to-PL lemma.
+
+The new `FilteredSGD` interface specifies the pathwise recursion, adaptedness,
+conditional unbiasedness, conditional variance, and finite moments. The expected
+descent recurrence is proved from these fields. `sgdTrajectory` separately gives
+an explicit recursion driven by a measurable noise sequence, with measurability
+and integrability proofs. `minibatch_variance_reduction` derives unbiasedness and
+the variance bound `σ² / b` from independent, square-integrable samples.
+
+For the constant step `min (1/L) (c/√T)`, `sgd_nonconvex_constant_rate` proves
+the mean expected squared-gradient bound
+`2 Δ₀ L / T + (2 Δ₀ / c + L c σ²) / √T`, where `Δ₀ = f(x₀) - f_star`.
+The PL inverse-time constant is
+`max (γ Δ₀) (β² L σ² / (2 (μβ - 1)))`.
+The convex ergodic theorem bounds the expected objective at the actual weighted
+average, using finite-sum Jensen. It holds against any fixed comparator, hence
+also against a minimizer, and derives the required integrability from moments.
+
+For the forthcoming AMSGrad phase, the agreed specification is the precise
+paper variant: projected updates, inverse-square-root steps, decaying first
+moment weights, and `β₁ < √β₂`. Its effective-step sum must include the step
+weights; an unweighted sum can grow linearly even with constant gradients.
+These changes will be reflected in the formal theorem statements.
 
 References for these tools:
 
