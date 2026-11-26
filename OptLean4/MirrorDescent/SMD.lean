@@ -69,6 +69,32 @@ structure FilteredSMD (C : Set E) (gradψ g : E → E) (α : ℕ → ℝ) where
 
 variable [CompleteSpace E] {C : Set E} {ψ f : E → ℝ} {gradψ g : E → E} {α : ℕ → ℝ}
 
+/-- Every filtered SGD trajectory is an unconstrained Euclidean mirror-descent trajectory.
+This transfers actual updates and conditional laws, with no convergence assumption. -/
+noncomputable def FilteredSGD.toEuclideanSMD {σ : ℝ}
+    (P : FilteredSGD (Ω := Ω) g α σ) : FilteredSMD (Ω := Ω) Set.univ id g α where
+  filtration := P.filtration
+  initial := P.initial
+  initial_mem := Set.mem_univ _
+  X := P.X
+  D := P.D
+  initial_eq := P.initial_eq
+  step := by
+    intro k ω
+    refine ⟨Set.mem_univ _, ?_⟩
+    intro z _
+    have heq : α k • P.D k ω + id (P.X (k + 1) ω) - id (P.X k ω) = 0 := by
+      rw [P.step]
+      simp only [id_eq]
+      module
+    rw [heq, inner_zero_left]
+  adapted := P.iterate_adapted
+  iterate_integrable := P.iterate_integrable
+  iterate_square_integrable := P.iterate_square_integrable
+  direction_integrable := P.direction_integrable
+  direction_square_integrable := P.direction_square_integrable
+  unbiased := P.unbiased
+
 /-- Conditional unbiasedness preserves the comparator pairing needed for mirror descent. -/
 theorem FilteredSMD.expected_pairing (P : FilteredSMD (Ω := Ω) C gradψ g α) (z : E) (k : ℕ) :
     Integrable (fun ω => inner ℝ (P.X k ω - z) (P.D k ω)) ∧

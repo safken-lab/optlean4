@@ -46,13 +46,13 @@ does not justify substituting an iterate correlated with its oracle noise.
 | `OptLean4.Stochastic.Trajectory` | Measurable sampled recursion, filtered conditional oracles, tower-property descent, independent minibatch variance reduction |
 | `OptLean4.Stochastic.SGDRates` | Weighted nonconvex stationarity, explicit horizon-tuned rate, PL inverse-time rate, Jensen-based convex weighted-average rate |
 | `OptLean4.FiniteSum.Basic` | Certified component objectives, differentiation and smoothness of averages, variance decomposition, control-variate and gradient-gap bounds |
-| `OptLean4.FiniteSum.SVRG` | Unbiased estimator, `4L` second-moment bound, distance progress, sampled epoch interface and explicit epoch factor |
+| `OptLean4.FiniteSum.SVRG` | Unbiased estimator, `4L` second-moment bound, distance progress, sampled epoch interface, paper factor, strict contraction and product-space output |
 | `OptLean4.FiniteSum.SAGA` | Iterate/table state, table refresh update, unbiased estimator, objective-gap plus table-error second-moment bound |
 | `OptLean4.Geometry.Bregman` | Diagonal, nonnegativity, Euclidean and three-point identities, strong-convexity lower bound, relative smoothness |
 | `OptLean4.MirrorDescent.SMD` | Variational mirror update, one-step Bregman progress, filtered stochastic process, feasible weighted averages, explicit ergodic rates |
 | `OptLean4.Adaptive.Momentum` | Heavy-ball update and Lyapunov decrease with coefficient `β/(2α)` |
-| `OptLean4.Adaptive.AdaGrad` | Scalar adaptive sum, weighted metric telescoping, coordinate update process, adaptive regret and explicit bounded-gradient ergodic rate |
-| `OptLean4.Adaptive.Adam` | Projected AMSGrad process, paper-compatible schedules, moment invariants, weighted effective-step sum and explicit convex convergence |
+| `OptLean4.Adaptive.AdaGrad` | Scalar adaptive sum, weighted metric telescoping, unprojected and box-projected updates, adaptive regret and explicit bounded-gradient rates |
+| `OptLean4.Adaptive.Adam` | Projected AMSGrad process, paper-compatible schedules, moment invariants, weighted effective-step sum, online regret, feasible averages and static convergence |
 | `OptLean4.Robust.ClippedSGD` | Radial clipping, norm cap, measurability and integrability, finite-variance bias/second-moment bounds, expected clipped descent |
 | `OptLean4.Minimax.Extragradient` | Monotone/Lipschitz operators, two-evaluation update, distance decrease, comparator VI rate and bounded-test-set supremum gap |
 | `OptLean4` | Public entry point importing all modules |
@@ -144,7 +144,8 @@ declarations for the library.
 
 ## Extension progress and mathematical specifications
 
-All six extension phases are implemented. `geom_series_bound` requires a nonnegative forcing
+The requested core results across six phases are implemented under the specifications below.
+These are selected guarantees, not complete formalizations of every cited paper. `geom_series_bound` requires a nonnegative forcing
 term: without it, the requested bound can fail already at time zero.
 `diminishing_step_rate` uses the explicit constant
 `max (γ * a 0) (β² * C / (μβ - 1))`.
@@ -159,7 +160,9 @@ The new `FilteredSGD` interface specifies the pathwise recursion, adaptedness,
 conditional unbiasedness, conditional variance, and finite moments. The expected
 descent recurrence is proved from these fields. `sgdTrajectory` separately gives
 an explicit recursion driven by a measurable noise sequence, with measurability
-and integrability proofs. `minibatch_variance_reduction` derives unbiasedness and
+and integrability proofs. `FilteredSGD.ofDeterministic` constructs a valid filtered
+process from any exact-gradient recursion, without a descent assumption.
+`minibatch_variance_reduction` derives unbiasedness and
 the variance bound `σ² / b` from independent, square-integrable samples.
 
 For the constant step `min (1/L) (c/√T)`, `sgd_nonconvex_constant_rate` proves
@@ -171,27 +174,41 @@ The convex ergodic theorem bounds the expected objective at the actual weighted
 average, using finite-sum Jensen. It holds against any fixed comparator, hence
 also against a minimizer, and derives the required integrability from moments.
 
-SVRG's epoch interface includes an actual sampled recursion and a fresh-uniform
-transition law for arbitrary integrable test functions. Objective, distance,
-and trial-distance integrability are explicit hypotheses. The epoch output
-expectation is represented by the uniform finite average of inner-iterate
-expectations. The requested factor is proved, but a strict contraction requires
-the additional parameter choice `svrgContractionFactor μ L η m < 1`;
-`η < 1/(4L)` alone does not imply this. SAGA's bound is
-`4L (F(x) - F(z)) + 2 mean_i ‖g_i(table_i) - g_i(z)‖²`.
+SVRG's epoch interface includes an actual sampled recursion and a uniform-mixture
+marginal transition law for arbitrary integrable test functions. Independent
+fresh sampling implies that law; the interface does not assert independence.
+Objective, distance, and trial-distance integrability remain explicit.
+`svrg_epoch_factor_bound` preserves the originally requested, looser factor.
+`svrg_epoch_paper_bound` proves Johnson and Zhang's Theorem 1 factor
+`ρ = 1/(μη(1−2Lη)m) + 2Lη/(1−2Lη)`.
+`svrg_epoch_contraction` now requires the numerical condition `ρ < 1`.
+For example, `μ = L = 1`, `η = 1/8`, and `m = 32` give `ρ = 2/3`, checked in Lean.
+`uniformEpochMeasure` is proved to be a probability measure for positive `m`;
+`SVRGEpoch.sampledOutput` selects an actual iterate on the independent product
+space. Its expectation identity and `svrg_sampled_epoch_contraction` connect
+that output to the epoch bound, with explicit output integrability.
+These are single-epoch statements, not a constructed multi-epoch process.
+SAGA's bound is `4L (F(x) - F(z)) + 2 mean_i ‖g_i(table_i) - g_i(z)‖²`.
 
 Relative smoothness takes both the objective gradient `g` and the potential
 gradient `gradψ`; the former was missing from the requested schematic signature.
 Mirror updates use the first-order variational inequality on the feasible set.
-`FilteredSMD` includes actual mirror steps, adaptedness, conditional unbiasedness,
+`FilteredSGD.toEuclideanSMD` realizes Euclidean mirror descent from any filtered
+SGD process. `FilteredSMD` includes actual mirror steps, adaptedness, conditional unbiasedness,
 and finite moments. Objective and Bregman integrability along the process are
 explicit. Objective integrability at the weighted average is proved using convex
 upper and affine lower bounds. The constant-step corollary gives
 `(Dψ(z,x₀)/c + c G²/(2 μψ)) / √T` for steps `c/√T`.
 
-Heavy-ball energy decreases for `0 < α ≤ (1-β)/L` and `β ≥ 0`; these conditions
+Heavy-ball energy decreases for `0 < α ≤ 2(1-β)/L` and `β ≥ 0`; these conditions
 with `L > 0` imply `β < 1`. The Hilbert-space proof includes Euclidean space.
-AdaGrad's coordinate diameter hypothesis is stated as `|x_t i - z i| ≤ D`.
+The original unprojected AdaGrad theorem explicitly assumes `|x_t i - z i| ≤ D`;
+a bounded feasible domain alone cannot establish that hypothesis for unprojected updates.
+`ProjectedAdaGradProcess` adds actual coordinate projection onto a box.
+`projected_adagrad_convex_regret_and_rate` derives the distance bound from box
+widths and a feasible comparator, and `projected_adagrad_bounded_gradient_rate`
+gives the explicit rate. This is a box-constrained specialization with regularization
+inside the square root, not the paper's entire composite/proximal framework.
 Its adaptive regret bound is `(D²/(2η) + η) ∑ᵢ √(v_T i + ε)`.
 The explicit inverse-square-root corollary additionally states bounded
 coordinate gradients, yielding constant `(D²/(2η) + η) d √(ε + G²)`.
@@ -207,17 +224,26 @@ The effective-step lemma includes the step weights; an unweighted sum can
 grow linearly even with constant gradients. The explicit convex bound is
 `C/√T + B/T`, with
 `C = d (D² √(G²+ε)/(2α) + α √(G²+ε)/(1-β₂))` and
-`B = 2 d G D β₁/(1-λ)`. These are bounded-gradient constants.
+`B = 2 d G D β₁/(1-λ)`. These are bounded-gradient constants, not the
+paper's data-dependent Theorem 4 constants. `AMSGradProcess` now accepts
+`g : ℕ → E → E`; for a static gradient, pass `fun _ => g`.
+`amsgrad_online_regret` proves `∑ₜ(fₜ(xₜ)−fₜ(z)) ≤ C√T+B` for time-varying
+convex losses. The static theorem follows by Jensen; average feasibility has
+its own theorem requiring convexity of the feasible set. This proves AMSGrad,
+not ordinary Adam, and does not assert a stochastic unbiased-gradient extension.
 
 Clipping has the requested bias bound `4σ²/λ` and centered second-moment bound
 `4σ²` when `‖g‖ ≤ λ/2`, with genuine integrability hypotheses. The bias/variance
 theorem also handles threshold zero. For positive thresholds, the one-step
 smooth descent bound has bias penalty `α ‖g(x)‖ (4σ²/λ)` and quadratic penalty
 `(L α²/2) λ²`.
+This covers finite-variance clipping ingredients, not accelerated or high-probability
+complexity, and not noise with infinite variance.
 Extragradient bounds every comparator pairing by `‖x₀-z‖²/(2αT)` when
 `0 < α < 1/L`. Its supremum-gap corollary uses a nonempty test set with
 `‖x₀-z‖ ≤ R`, giving `R²/(2αT)`; it does not presume that an unbounded-domain
-supremum is finite.
+supremum is finite. The update is unconstrained; this is a Minty test-set gap,
+not the full projected constrained algorithm in Korpelevich's paper.
 
 References for these tools:
 
@@ -238,9 +264,33 @@ lake exe cache get Mathlib.Analysis.Calculus.Gradient.Basic Mathlib.Analysis.Con
 lake build
 ```
 
+## Six-phase statement audit
+
+The audit checked update equations, parameter compatibility, reference values,
+finite moments, output selection, and the scope of each cited result. No
+contradictory standing assumptions were found in the intended nonempty settings.
+Process interfaces impose oracle laws or projection optimality, never a claimed
+convergence inequality. They describe certified trajectories; they do not prove
+existence of a projection for every arbitrary set supplied as a parameter.
+
+| Phase | Finding and resolution |
+| --- | --- |
+| 1 — Analytic tools | The forcing sign and attained-reference corrections are mathematically necessary. Cocoercivity is a global real-Hilbert-space result. The inverse-time recurrence matches the scalar argument underlying Bottou–Curtis–Nocedal Theorem 4.7. |
+| 2 — SGD | Expectations have explicit moment hypotheses, and descent is derived from conditional laws. Added a deterministic-process constructor to demonstrate compatibility. A joint-measurable sampled recursion is available separately; an automatic independent-noise-to-filtered-oracle construction is not claimed. |
+| 3 — Variance reduction | Replaced the misleading contraction-only name with a factor-bound API, added the sharper paper factor and strict-contraction API, and formalized an actual sampled output. SAGA covers the requested estimator and table bounds, not its full composite linear-convergence theorem. |
+| 4 — Mirror descent | Added the SGD-to-Euclidean-mirror bridge. The expected ergodic result corresponds to the Hilbert/differentiable specialization of the paper's Bregman argument (equation 2.41); it does not cover arbitrary dual norms or potentials defined only on a domain interior. |
+| 5 — Adaptive methods | Enlarged the heavy-ball step range. Added box-projected AdaGrad to avoid treating bounded unprojected trajectories as a consequence of domain boundedness. Generalized AMSGrad to online losses and proved average feasibility, while distinguishing its bounded-gradient constants from the cited data-dependent bound. |
+| 6 — Clipping and extragradient | Retained the requested finite-variance one-step clipping result and unconstrained extragradient rate. Explicitly limited the citations: no accelerated/high-probability clipping theorem or projected constrained extragradient theorem is claimed. |
+
+API changes: the old SVRG factor estimate is now `svrg_epoch_factor_bound`;
+`svrg_epoch_contraction` uses the paper factor and requires it to be below one.
+AMSGrad gradients now have a time argument. The original unprojected AdaGrad
+API is retained alongside the new projected API. Existing stricter heavy-ball
+step choices remain valid under the enlarged bound.
+
 ## Public theorem inventory
 
-The library has 158 public theorems: 34 from v0.1 and 124 added in the six
+The library has 169 public theorems: 34 from v0.1 and 135 added in the six
 extension phases, across 14 new source modules. All names below are in the
 `OptLean4` namespace. The module table above describes definitions and algorithms;
 this inventory includes the supporting theorems as well as the principal rates.
@@ -256,12 +306,12 @@ this inventory includes the supporting theorems as well as the principal rates.
 | [Stochastic/Trajectory](OptLean4/Stochastic/Trajectory.lean) | 11 | `sgdTrajectory_zero`, `sgdTrajectory_succ`, `sgdTrajectory_measurable`, `sgdTrajectory_integrable`, `FilteredSGD.iterate_integrable`, `FilteredSGD.expected_alignment`, `FilteredSGD.second_moment_bound`, `iterated_expectation_descent`, `minibatch_unbiased`, `independent_sum_second_moment`, `minibatch_variance_reduction` |
 | [Stochastic/SGDRates](OptLean4/Stochastic/SGDRates.lean) | 16 | `FilteredSGD.stationarity_step`, `sgd_nonconvex_smooth_sum`, `sgd_nonconvex_smooth_rate`, `sgd_nonconvex_min_rate`, `smooth_objective_integrable`, `FilteredSGD.objective_integrable`, `FilteredSGD.pl_recurrence`, `sgd_pl_diminishing_rate`, `sgd_nonconvex_constant_rate`, `integrable_pairing_of_square_moments`, `FilteredSGD.expected_pairing`, `FilteredSGD.distance_integrable`, `FilteredSGD.convex_distance_step`, `weightedIterate_jensen`, `FilteredSGD.weightedIterate_memLp`, `sgd_convex_ergodic_rate` |
 | [FiniteSum/Basic](OptLean4/FiniteSum/Basic.lean) | 13 | `finiteMean_add`, `finiteMean_sub`, `finiteMean_const`, `norm_finiteMean_le`, `finiteMean_mono`, `finiteMean_mul`, `finiteMean_inner`, `finiteMean_centered_sq`, `finiteMean_centered_sq_le`, `finiteMean_control_variate_bound`, `finite_sum_has_gradient`, `finite_sum_smooth`, `finite_sum_gradient_gap` |
-| [FiniteSum/SVRG](OptLean4/FiniteSum/SVRG.lean) | 5 | `svrg_unbiased`, `svrg_variance_bound`, `svrg_distance_identity`, `svrg_distance_step`, `svrg_epoch_contraction` |
+| [FiniteSum/SVRG](OptLean4/FiniteSum/SVRG.lean) | 10 | `svrg_unbiased`, `svrg_variance_bound`, `svrg_distance_identity`, `svrg_distance_step`, `svrg_epoch_factor_bound`, `svrg_epoch_paper_bound`, `svrg_epoch_contraction`, `uniformEpochMeasure_isProbability`, `SVRGEpoch.sampledOutput_expectation`, `svrg_sampled_epoch_contraction` |
 | [FiniteSum/SAGA](OptLean4/FiniteSum/SAGA.lean) | 2 | `saga_unbiased`, `saga_variance_bound` |
 | [Geometry/Bregman](OptLean4/Geometry/Bregman.lean) | 6 | `bregman_self`, `bregman_euclidean`, `bregman_three_point`, `bregman_nonneg`, `bregman_strong_convex_lb`, `HasLipschitzGradient.relative_smooth_euclidean` |
 | [MirrorDescent/SMD](OptLean4/MirrorDescent/SMD.lean) | 8 | `mirror_descent_one_step`, `FilteredSMD.expected_pairing`, `smd_expected_one_step`, `FilteredSMD.iterate_mem`, `FilteredSMD.weightedIterate_mem`, `convex_weighted_objective_integrable`, `smd_convex_ergodic_rate`, `smd_constant_step_rate` |
 | [Adaptive/Momentum](OptLean4/Adaptive/Momentum.lean) | 2 | `heavy_ball_lyapunov_descent`, `heavy_ball_energy_monotone` |
-| [Adaptive/AdaGrad](OptLean4/Adaptive/AdaGrad.lean) | 11 | `adagradAccum_succ`, `adagradAccum_pos`, `adagrad_scalar_sum_telescope`, `adagrad_scalar_sum_lemma`, `sum_inv_sqrt_succ_le`, `weighted_distance_telescope`, `adagrad_coordinate_regret`, `convex_regret_to_rate`, `AdaGradProcess.accumulator_eq`, `adagrad_convex_regret_and_rate`, `adagrad_bounded_gradient_rate` |
-| [Adaptive/Adam](OptLean4/Adaptive/Adam.lean) | 22 | `AMSGradParameters.beta1_lt_one`, `AMSGradParameters.beta_bounds`, `AMSGradParameters.stepSize_pos`, `diagonal_projection_distance_le`, `AMSGradProcess.vhat_mono_step`, `AMSGradProcess.momentum_bound`, `AMSGradProcess.variance_bounds`, `AMSGradProcess.max_variance_bounds`, `AMSGradProcess.momentum_variance_bound`, `AMSGradProcess.weight_nonneg`, `AMSGradProcess.weight_mono`, `AMSGradProcess.weight_bound`, `AMSGradProcess.metricWeight_mono`, `AMSGradProcess.step_metric`, `AMSGradProcess.momentum_eq_zero_of_weight_eq_zero`, `AMSGradProcess.effective_ratio_bound`, `amsgrad_effective_step_sum_lemma`, `AMSGradParameters.beta_sum_le`, `AMSGradProcess.momentum_distance_step`, `AMSGradProcess.momentum_regret_bound`, `AMSGradProcess.gradient_momentum_pairing`, `amsgrad_convex_convergence` |
+| [Adaptive/AdaGrad](OptLean4/Adaptive/AdaGrad.lean) | 15 | `adagradAccum_succ`, `adagradAccum_pos`, `adagrad_scalar_sum_telescope`, `adagrad_scalar_sum_lemma`, `sum_inv_sqrt_succ_le`, `weighted_distance_telescope`, `adagrad_coordinate_regret`, `adagrad_projected_coordinate_regret`, `convex_regret_to_rate`, `AdaGradProcess.accumulator_eq`, `adagrad_convex_regret_and_rate`, `adagrad_bounded_gradient_rate`, `ProjectedAdaGradProcess.accumulator_eq`, `projected_adagrad_convex_regret_and_rate`, `projected_adagrad_bounded_gradient_rate` |
+| [Adaptive/Adam](OptLean4/Adaptive/Adam.lean) | 24 | `AMSGradParameters.beta1_lt_one`, `AMSGradParameters.beta_bounds`, `AMSGradParameters.stepSize_pos`, `diagonal_projection_distance_le`, `AMSGradProcess.vhat_mono_step`, `AMSGradProcess.momentum_bound`, `AMSGradProcess.variance_bounds`, `AMSGradProcess.max_variance_bounds`, `AMSGradProcess.momentum_variance_bound`, `AMSGradProcess.weight_nonneg`, `AMSGradProcess.weight_mono`, `AMSGradProcess.weight_bound`, `AMSGradProcess.metricWeight_mono`, `AMSGradProcess.step_metric`, `AMSGradProcess.momentum_eq_zero_of_weight_eq_zero`, `AMSGradProcess.effective_ratio_bound`, `amsgrad_effective_step_sum_lemma`, `AMSGradParameters.beta_sum_le`, `AMSGradProcess.momentum_distance_step`, `AMSGradProcess.momentum_regret_bound`, `AMSGradProcess.gradient_momentum_pairing`, `amsgrad_online_regret`, `amsgrad_convex_convergence`, `AMSGradProcess.ergodicAverage_mem` |
 | [Robust/ClippedSGD](OptLean4/Robust/ClippedSGD.lean) | 12 | `clipGrad_norm_le`, `clipGrad_residual_norm`, `clipGrad_zero`, `clipGrad_residual_le`, `clipGrad_error_sq_le`, `clipGrad_residual_quadratic`, `clipGrad_aestronglyMeasurable`, `clipGrad_integrable`, `clipGrad_square_integrable`, `clipGrad_bias_variance_bound_of_pos`, `clipGrad_bias_variance_bound`, `clipped_sgd_one_step` |
 | [Minimax/Extragradient](OptLean4/Minimax/Extragradient.lean) | 6 | `extragradient_distance_identity`, `extragradient_pairing_step`, `extragradient_one_step`, `extragradient_vi_step`, `extragradient_ergodic_vi_rate`, `extragradient_bounded_gap_rate` |

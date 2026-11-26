@@ -24,11 +24,11 @@ noncomputable def heavyBallEnergy (f : E → ℝ) (f_star α β : ℝ) (previous
 
 variable [CompleteSpace E]
 
-/-- Heavy-ball energy decreases for positive steps at most `(1-β)/L` and nonnegative momentum.
+/-- Heavy-ball energy decreases for positive steps at most `2(1-β)/L` and nonnegative momentum.
 These step restrictions with `L > 0` also imply `β < 1`. -/
 theorem heavy_ball_lyapunov_descent {f : E → ℝ} {g : E → E} {L α β f_star : ℝ}
     (h : HasLipschitzGradient f g L) (hL : 0 < L) (hα : 0 < α) (hβ : 0 ≤ β)
-    (hsmall : α ≤ (1 - β) / L) (previous x : E) :
+    (hsmall : α ≤ 2 * (1 - β) / L) (previous x : E) :
     heavyBallEnergy f f_star α β x (heavyBallStep g α β previous x) ≤
       heavyBallEnergy f f_star α β previous x := by
   let y := heavyBallStep g α β previous x
@@ -41,7 +41,7 @@ theorem heavy_ball_lyapunov_descent {f : E → ℝ} {g : E → E} {L α β f_sta
   rw [norm_sub_sq_real] at hn
   have hb := mul_nonneg hβ hn
   have hd := mul_le_mul_of_nonneg_left (descent_lemma h x y) hα.le
-  have hs : α * L ≤ 1 - β := (le_div_iff₀ hL).mp hsmall
+  have hs : α * L ≤ 2 * (1 - β) := (le_div_iff₀ hL).mp hsmall
   have hm := mul_nonneg (sub_nonneg.mpr hs) (sq_nonneg ‖y - x‖)
   change f y - f_star + (β / (2 * α)) * ‖y - x‖ ^ 2 ≤
     f x - f_star + (β / (2 * α)) * ‖x - previous‖ ^ 2
@@ -53,7 +53,7 @@ theorem heavy_ball_lyapunov_descent {f : E → ℝ} {g : E → E} {L α β f_sta
 /-- The heavy-ball energy is monotone along a trajectory satisfying the momentum recursion. -/
 theorem heavy_ball_energy_monotone {f : E → ℝ} {g : E → E} {L α β f_star : ℝ}
     (h : HasLipschitzGradient f g L) (hL : 0 < L) (hα : 0 < α) (hβ : 0 ≤ β)
-    (hsmall : α ≤ (1 - β) / L) (x : ℕ → E)
+    (hsmall : α ≤ 2 * (1 - β) / L) (x : ℕ → E)
     (hstep : ∀ k, x (k + 1) = heavyBallStep g α β (x (k - 1)) (x k)) (k : ℕ) :
     heavyBallEnergy f f_star α β (x k) (x (k + 1)) ≤
       heavyBallEnergy f f_star α β (x (k - 1)) (x k) := by

@@ -91,6 +91,30 @@ structure FilteredSGD (g : E → E) (α : ℕ → ℝ) (σ : ℝ) where
   variance_bound : ∀ k,
     volume[fun ω => ‖D k ω - g (X k ω)‖ ^ 2 | filtration k] ≤ᵐ[volume] fun _ => σ ^ 2
 
+/-- Every exact-gradient trajectory defines a filtered SGD process with zero noise.
+This constructor witnesses compatibility of the moment, adaptedness, and conditional laws;
+it does not assume any descent or convergence inequality. -/
+noncomputable def FilteredSGD.ofDeterministic (g : E → E) (α : ℕ → ℝ)
+    (x : ℕ → E) (hx : ∀ k, x (k + 1) = x k - α k • g (x k)) :
+    FilteredSGD (Ω := Ω) g α 0 where
+  filtration := Filtration.const ℕ inferInstance le_rfl
+  initial := x 0
+  X := fun k _ => x k
+  D := fun k _ => g (x k)
+  initial_eq := fun _ => rfl
+  step := fun k _ => hx k
+  iterate_adapted := fun _ => aestronglyMeasurable_const
+  iterate_square_integrable := fun _ => integrable_const _
+  gradient_adapted := fun _ => aestronglyMeasurable_const
+  direction_integrable := fun _ => integrable_const _
+  direction_square_integrable := fun _ => integrable_const _
+  gradient_square_integrable := fun _ => integrable_const _
+  alignment_integrable := fun _ => integrable_const _
+  unbiased := fun _ => by simp [condExp_const]
+  variance_bound := fun _ => by
+    simp
+    exact Filter.Eventually.of_forall (fun _ => le_rfl)
+
 variable {g : E → E} {α : ℕ → ℝ} {σ : ℝ}
 
 omit [CompleteSpace E] in

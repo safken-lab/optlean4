@@ -99,7 +99,7 @@ noncomputable def amsgradTrial {d : ℕ} (x : EuclideanSpace ℝ (Fin d))
 
 /-- Actual AMSGrad moment recursions followed by diagonal-metric projection. -/
 structure AMSGradProcess (d : ℕ) (p : AMSGradParameters)
-    (g : EuclideanSpace ℝ (Fin d) → EuclideanSpace ℝ (Fin d))
+    (g : ℕ → EuclideanSpace ℝ (Fin d) → EuclideanSpace ℝ (Fin d))
     (C : Set (EuclideanSpace ℝ (Fin d))) where
   /-- Feasible optimization iterates. -/
   X : ℕ → EuclideanSpace ℝ (Fin d)
@@ -118,9 +118,9 @@ structure AMSGradProcess (d : ℕ) (p : AMSGradParameters)
   /-- Zero initial running maxima. -/
   vhat_zero : ∀ i, vhat 0 i = 0
   /-- Decaying first-moment recursion. -/
-  m_step : ∀ t i, m (t + 1) i = p.beta t * m t i + (1 - p.beta t) * g (X t) i
+  m_step : ∀ t i, m (t + 1) i = p.beta t * m t i + (1 - p.beta t) * g t (X t) i
   /-- Second-moment recursion. -/
-  v_step : ∀ t i, v (t + 1) i = p.beta2 * v t i + (1 - p.beta2) * (g (X t) i) ^ 2
+  v_step : ∀ t i, v (t + 1) i = p.beta2 * v t i + (1 - p.beta2) * (g t (X t) i) ^ 2
   /-- AMSGrad running-maximum recursion. -/
   vhat_step : ∀ t i, vhat (t + 1) i = max (vhat t i) (v (t + 1) i)
   /-- Projection of the actual diagonal trial point. -/
@@ -128,7 +128,7 @@ structure AMSGradProcess (d : ℕ) (p : AMSGradParameters)
     (amsgradTrial (X t) (m (t + 1)) (fun i => Real.sqrt (vhat (t + 1) i + p.epsilon)) (p.stepSize t)) (X (t + 1))
 
 variable {d : ℕ} {p : AMSGradParameters}
-  {g : EuclideanSpace ℝ (Fin d) → EuclideanSpace ℝ (Fin d)} {C : Set (EuclideanSpace ℝ (Fin d))}
+  {g : ℕ → EuclideanSpace ℝ (Fin d) → EuclideanSpace ℝ (Fin d)} {C : Set (EuclideanSpace ℝ (Fin d))}
 
 /-- Running second-moment maxima are nondecreasing. -/
 theorem AMSGradProcess.vhat_mono_step (P : AMSGradProcess d p g C) (t : ℕ) (i : Fin d) :
@@ -136,15 +136,15 @@ theorem AMSGradProcess.vhat_mono_step (P : AMSGradProcess d p g C) (t : ℕ) (i 
 
 /-- Bounded coordinate gradients bound every first moment. -/
 theorem AMSGradProcess.momentum_bound (P : AMSGradProcess d p g C) {G : ℝ} (hG0 : 0 ≤ G)
-    (hG : ∀ t i, |g (P.X t) i| ≤ G) (t : ℕ) (i : Fin d) : |P.m t i| ≤ G := by
+    (hG : ∀ t i, |g t (P.X t) i| ≤ G) (t : ℕ) (i : Fin d) : |P.m t i| ≤ G := by
   induction t with
   | zero => simpa only [P.m_zero, abs_zero] using hG0
   | succ t ih =>
     have hb := p.beta_bounds t
     rw [P.m_step]
     calc
-      _ ≤ |p.beta t * P.m t i| + |(1 - p.beta t) * g (P.X t) i| := abs_add_le _ _
-      _ = p.beta t * |P.m t i| + (1 - p.beta t) * |g (P.X t) i| := by
+      _ ≤ |p.beta t * P.m t i| + |(1 - p.beta t) * g t (P.X t) i| := abs_add_le _ _
+      _ = p.beta t * |P.m t i| + (1 - p.beta t) * |g t (P.X t) i| := by
         rw [abs_mul, abs_mul, abs_of_nonneg hb.1, abs_of_nonneg (sub_nonneg.mpr hb.2.le)]
       _ ≤ p.beta t * G + (1 - p.beta t) * G :=
         add_le_add (mul_le_mul_of_nonneg_left ih hb.1)
@@ -153,12 +153,12 @@ theorem AMSGradProcess.momentum_bound (P : AMSGradProcess d p g C) {G : ℝ} (hG
 
 /-- Exponential second moments stay between zero and the squared gradient bound. -/
 theorem AMSGradProcess.variance_bounds (P : AMSGradProcess d p g C) {G : ℝ}
-    (hG : ∀ t i, |g (P.X t) i| ≤ G) (t : ℕ) (i : Fin d) : 0 ≤ P.v t i ∧ P.v t i ≤ G ^ 2 := by
+    (hG : ∀ t i, |g t (P.X t) i| ≤ G) (t : ℕ) (i : Fin d) : 0 ≤ P.v t i ∧ P.v t i ≤ G ^ 2 := by
   induction t with
   | zero => simp [P.v_zero, sq_nonneg]
   | succ t ih =>
-    have hg2 : (g (P.X t) i) ^ 2 ≤ G ^ 2 := by
-      nlinarith [hG t i, sq_abs (g (P.X t) i), abs_nonneg (g (P.X t) i)]
+    have hg2 : (g t (P.X t) i) ^ 2 ≤ G ^ 2 := by
+      nlinarith [hG t i, sq_abs (g t (P.X t) i), abs_nonneg (g t (P.X t) i)]
     rw [P.v_step]
     constructor
     · exact add_nonneg (mul_nonneg p.beta2_nonneg ih.1)
@@ -169,7 +169,7 @@ theorem AMSGradProcess.variance_bounds (P : AMSGradProcess d p g C) {G : ℝ}
 
 /-- The running maximum inherits the second-moment bounds. -/
 theorem AMSGradProcess.max_variance_bounds (P : AMSGradProcess d p g C) {G : ℝ}
-    (hG : ∀ t i, |g (P.X t) i| ≤ G) (t : ℕ) (i : Fin d) : 0 ≤ P.vhat t i ∧ P.vhat t i ≤ G ^ 2 := by
+    (hG : ∀ t i, |g t (P.X t) i| ≤ G) (t : ℕ) (i : Fin d) : 0 ≤ P.vhat t i ∧ P.vhat t i ≤ G ^ 2 := by
   induction t with
   | zero => simp [P.vhat_zero, sq_nonneg]
   | succ t ih =>
@@ -178,19 +178,19 @@ theorem AMSGradProcess.max_variance_bounds (P : AMSGradProcess d p g C) {G : ℝ
 
 /-- The first-moment square is controlled by the maximum second moment, including zero-weight coordinates. -/
 theorem AMSGradProcess.momentum_variance_bound (P : AMSGradProcess d p g C) {G : ℝ}
-    (hG : ∀ t i, |g (P.X t) i| ≤ G) (t : ℕ) (i : Fin d) :
+    (hG : ∀ t i, |g t (P.X t) i| ≤ G) (t : ℕ) (i : Fin d) :
     (1 - p.beta2) * (P.m t i) ^ 2 ≤ P.vhat t i := by
   induction t with
   | zero => simp [P.m_zero, P.vhat_zero]
   | succ t ih =>
     have hb := p.beta_bounds t
     have hc : (P.m (t + 1) i) ^ 2 ≤ p.beta t * (P.m t i) ^ 2 +
-        (1 - p.beta t) * (g (P.X t) i) ^ 2 := by
+        (1 - p.beta t) * (g t (P.X t) i) ^ 2 := by
       rw [P.m_step]
       nlinarith [mul_nonneg (mul_nonneg hb.1 (sub_nonneg.mpr hb.2.le))
-        (sq_nonneg (P.m t i - g (P.X t) i))]
+        (sq_nonneg (P.m t i - g t (P.X t) i))]
     have hm := ih.trans (P.vhat_mono_step t i)
-    have hv : (1 - p.beta2) * (g (P.X t) i) ^ 2 ≤ P.vhat (t + 1) i := by
+    have hv : (1 - p.beta2) * (g t (P.X t) i) ^ 2 ≤ P.vhat (t + 1) i := by
       calc
         _ ≤ P.v (t + 1) i := by
           rw [P.v_step]
@@ -220,7 +220,7 @@ theorem AMSGradProcess.weight_mono (P : AMSGradProcess d p g C) (t : ℕ) (i : F
 
 /-- Projection weights are bounded by the regularized gradient bound. -/
 theorem AMSGradProcess.weight_bound (P : AMSGradProcess d p g C) {G : ℝ}
-    (hG : ∀ t i, |g (P.X t) i| ≤ G) (t : ℕ) (i : Fin d) :
+    (hG : ∀ t i, |g t (P.X t) i| ≤ G) (t : ℕ) (i : Fin d) :
     P.weight t i ≤ Real.sqrt (G ^ 2 + p.epsilon) :=
   Real.sqrt_le_sqrt (add_le_add (P.max_variance_bounds hG t i).2 le_rfl)
 
@@ -242,7 +242,7 @@ theorem AMSGradProcess.step_metric (P : AMSGradProcess d p g C) (t : ℕ) (i : F
 
 /-- Zero metric coordinates also have zero momentum, so they cause no singular update term. -/
 theorem AMSGradProcess.momentum_eq_zero_of_weight_eq_zero (P : AMSGradProcess d p g C) {G : ℝ}
-    (hG : ∀ t i, |g (P.X t) i| ≤ G) (t : ℕ) (i : Fin d) (hw : P.weight t i = 0) :
+    (hG : ∀ t i, |g t (P.X t) i| ≤ G) (t : ℕ) (i : Fin d) (hw : P.weight t i = 0) :
     P.m t i = 0 := by
   have hs := Real.sq_sqrt (add_nonneg (P.max_variance_bounds hG t i).1 p.epsilon_nonneg)
   change (P.weight t i) ^ 2 = _ at hs
@@ -255,7 +255,7 @@ theorem AMSGradProcess.momentum_eq_zero_of_weight_eq_zero (P : AMSGradProcess d 
 
 /-- The moment-to-metric ratio is uniformly bounded without positive regularization. -/
 theorem AMSGradProcess.effective_ratio_bound (P : AMSGradProcess d p g C) {G : ℝ}
-    (hG : ∀ t i, |g (P.X t) i| ≤ G) (t : ℕ) (i : Fin d) :
+    (hG : ∀ t i, |g t (P.X t) i| ≤ G) (t : ℕ) (i : Fin d) :
     (P.m t i) ^ 2 / P.weight t i ≤ Real.sqrt (G ^ 2 + p.epsilon) / (1 - p.beta2) := by
   have hb : 0 < 1 - p.beta2 := sub_pos.mpr p.beta2_lt_one
   by_cases hw : P.weight t i = 0
@@ -272,7 +272,7 @@ theorem AMSGradProcess.effective_ratio_bound (P : AMSGradProcess d p g C) {G : �
 
 /-- The step-weighted effective AMSGrad sum is at most an explicit multiple of `√T`. -/
 theorem amsgrad_effective_step_sum_lemma (P : AMSGradProcess d p g C) {G : ℝ}
-    (hG : ∀ t i, |g (P.X t) i| ≤ G) (T : ℕ) (i : Fin d) :
+    (hG : ∀ t i, |g t (P.X t) i| ≤ G) (T : ℕ) (i : Fin d) :
     (∑ t ∈ Finset.range T, p.stepSize t * ((P.m (t + 1) i) ^ 2 / P.weight (t + 1) i)) ≤
       2 * p.scale * (Real.sqrt (G ^ 2 + p.epsilon) / (1 - p.beta2)) * Real.sqrt T := by
   let K := Real.sqrt (G ^ 2 + p.epsilon) / (1 - p.beta2)
@@ -315,7 +315,7 @@ theorem AMSGradParameters.beta_sum_le (p : AMSGradParameters) (T : ℕ) :
 
 /-- The projected update pays for the momentum pairing with weighted distance progress. -/
 theorem AMSGradProcess.momentum_distance_step (P : AMSGradProcess d p g C) {G : ℝ}
-    (hG : ∀ t i, |g (P.X t) i| ≤ G) (z : EuclideanSpace ℝ (Fin d)) (hz : z ∈ C) (t : ℕ) :
+    (hG : ∀ t i, |g t (P.X t) i| ≤ G) (z : EuclideanSpace ℝ (Fin d)) (hz : z ∈ C) (t : ℕ) :
     2 * (∑ i, P.m (t + 1) i * (P.X t i - z i)) ≤
       (∑ i, P.metricWeight (t + 1) i * ((P.X t i - z i) ^ 2 - (P.X (t + 1) i - z i) ^ 2)) +
         p.stepSize t * ∑ i, (P.m (t + 1) i) ^ 2 / P.weight (t + 1) i := by
@@ -359,7 +359,7 @@ noncomputable def amsgradRateConstant (p : AMSGradParameters) (d : ℕ) (D G : �
 
 /-- Summed momentum pairings are controlled by the monotone metric and the weighted effective-step sum. -/
 theorem AMSGradProcess.momentum_regret_bound (P : AMSGradProcess d p g C) {D G : ℝ}
-    (hG : ∀ t i, |g (P.X t) i| ≤ G) (z : EuclideanSpace ℝ (Fin d)) (hz : z ∈ C)
+    (hG : ∀ t i, |g t (P.X t) i| ≤ G) (z : EuclideanSpace ℝ (Fin d)) (hz : z ∈ C)
     (hD : ∀ t i, |P.X t i - z i| ≤ D) (T : ℕ) :
     (∑ t ∈ Finset.range T, ∑ i, P.m (t + 1) i * (P.X t i - z i)) ≤
       amsgradRateConstant p d D G * Real.sqrt T := by
@@ -408,45 +408,46 @@ theorem AMSGradProcess.momentum_regret_bound (P : AMSGradProcess d p g C) {D G :
 
 /-- Geometrically decaying momentum introduces a summable error in each comparator pairing. -/
 theorem AMSGradProcess.gradient_momentum_pairing (P : AMSGradProcess d p g C) {D G : ℝ}
-    (hG0 : 0 ≤ G) (hG : ∀ t i, |g (P.X t) i| ≤ G)
+    (hG0 : 0 ≤ G) (hG : ∀ t i, |g t (P.X t) i| ≤ G)
     (z : EuclideanSpace ℝ (Fin d)) (hD : ∀ t i, |P.X t i - z i| ≤ D) (t : ℕ) (i : Fin d) :
-    g (P.X t) i * (P.X t i - z i) ≤ P.m (t + 1) i * (P.X t i - z i) + 2 * p.beta t * G * D := by
+    g t (P.X t) i * (P.X t i - z i) ≤ P.m (t + 1) i * (P.X t i - z i) + 2 * p.beta t * G * D := by
   have hb := p.beta_bounds t
-  have hd : |g (P.X t) i - P.m (t + 1) i| ≤ 2 * p.beta t * G := by
-    rw [show g (P.X t) i - P.m (t + 1) i = p.beta t * (g (P.X t) i - P.m t i) by rw [P.m_step]; ring,
+  have hd : |g t (P.X t) i - P.m (t + 1) i| ≤ 2 * p.beta t * G := by
+    rw [show g t (P.X t) i - P.m (t + 1) i = p.beta t * (g t (P.X t) i - P.m t i) by rw [P.m_step]; ring,
       abs_mul, abs_of_nonneg hb.1]
     calc
-      _ ≤ p.beta t * (|g (P.X t) i| + |P.m t i|) :=
+      _ ≤ p.beta t * (|g t (P.X t) i| + |P.m t i|) :=
         mul_le_mul_of_nonneg_left
-          (by simpa only [sub_zero, zero_sub, abs_neg] using abs_sub_le (g (P.X t) i) 0 (P.m t i)) hb.1
+          (by simpa only [sub_zero, zero_sub, abs_neg] using abs_sub_le (g t (P.X t) i) 0 (P.m t i)) hb.1
       _ ≤ p.beta t * (G + G) :=
         mul_le_mul_of_nonneg_left (add_le_add (hG t i) (P.momentum_bound hG0 hG t i)) hb.1
       _ = _ := by ring
   have hm := mul_le_mul hd (hD t i) (abs_nonneg (P.X t i - z i))
     (mul_nonneg (mul_nonneg (by norm_num) hb.1) hG0)
-  have ha := le_abs_self ((g (P.X t) i - P.m (t + 1) i) * (P.X t i - z i))
+  have ha := le_abs_self ((g t (P.X t) i - P.m (t + 1) i) * (P.X t i - z i))
   rw [abs_mul] at ha
   nlinarith
 
-/-- Projected AMSGrad has an explicit inverse-square-root convex ergodic rate under the paper schedules.
-The additional inverse-time term is the summable decaying-momentum error. -/
-theorem amsgrad_convex_convergence (P : AMSGradProcess d p g C)
-    {f : EuclideanSpace ℝ (Fin d) → ℝ} {D G : ℝ} (hD0 : 0 ≤ D) (hG0 : 0 ≤ G)
-    (hc : ConvexOn ℝ Set.univ f) (hg : ∀ x, HasGradientAt f (g x) x)
+/-- Online convex regret for time-varying losses under the paper schedules.
+This bounded-gradient estimate is distinct from the paper's data-dependent Theorem 4 constant. -/
+theorem amsgrad_online_regret (P : AMSGradProcess d p g C)
+    {f : ℕ → EuclideanSpace ℝ (Fin d) → ℝ} {D G : ℝ} (hD0 : 0 ≤ D) (hG0 : 0 ≤ G)
+    (hc : ∀ t, ConvexOn ℝ Set.univ (f t)) (hg : ∀ t x, HasGradientAt (f t) (g t x) x)
     (z : EuclideanSpace ℝ (Fin d)) (hz : z ∈ C)
-    (hD : ∀ t i, |P.X t i - z i| ≤ D) (hG : ∀ t i, |g (P.X t) i| ≤ G)
-    {T : ℕ} (hT : 0 < T) :
-    f (ergodicAverage P.X T) - f z ≤ amsgradRateConstant p d D G / Real.sqrt T +
-      (2 * d * G * D * p.beta1 / (1 - p.decay)) / T := by
-  have hsupport : ∀ t, f (P.X t) - f z ≤ ∑ i, g (P.X t) i * (P.X t i - z i) := by
+    (hD : ∀ t i, |P.X t i - z i| ≤ D) (hG : ∀ t i, |g t (P.X t) i| ≤ G)
+    (T : ℕ) :
+    (∑ t ∈ Finset.range T, (f t (P.X t) - f t z)) ≤
+      amsgradRateConstant p d D G * Real.sqrt T +
+        2 * d * G * D * p.beta1 / (1 - p.decay) := by
+  have hsupport : ∀ t, f t (P.X t) - f t z ≤ ∑ i, g t (P.X t) i * (P.X t i - z i) := by
     intro t
-    have hh := convex_gradient_support hc hg (P.X t) z
+    have hh := convex_gradient_support (hc t) (hg t) (P.X t) z
     rw [show z - P.X t = -(P.X t - z) by module, inner_neg_right] at hh
-    have heq : inner ℝ (g (P.X t)) (P.X t - z) = ∑ i, g (P.X t) i * (P.X t i - z i) := by
+    have heq : inner ℝ (g t (P.X t)) (P.X t - z) = ∑ i, g t (P.X t) i * (P.X t i - z i) := by
       simp [PiLp.inner_apply, mul_comm]
     rw [heq] at hh
     linarith
-  have hbias : ∀ t, (∑ i, g (P.X t) i * (P.X t i - z i)) ≤
+  have hbias : ∀ t, (∑ i, g t (P.X t) i * (P.X t i - z i)) ≤
       (∑ i, P.m (t + 1) i * (P.X t i - z i)) + (2 * d * G * D) * p.beta t := by
     intro t
     have hh := Finset.sum_le_sum (fun i (_ : i ∈ Finset.univ) => P.gradient_momentum_pairing hG0 hG z hD t i)
@@ -456,12 +457,25 @@ theorem amsgrad_convex_convergence (P : AMSGradProcess d p g C)
   rw [Finset.sum_add_distrib, ← Finset.mul_sum] at hsum
   have hm := P.momentum_regret_bound hG z hz hD T
   have hb := mul_le_mul_of_nonneg_left (p.beta_sum_le T) (show 0 ≤ 2 * d * G * D by positivity)
-  have hregret : (∑ t ∈ Finset.range T, (f (P.X t) - f z)) ≤
+  have hregret : (∑ t ∈ Finset.range T, (f t (P.X t) - f t z)) ≤
       amsgradRateConstant p d D G * Real.sqrt T + 2 * d * G * D * p.beta1 / (1 - p.decay) := by
     have heq : (2 * d * G * D) * (p.beta1 / (1 - p.decay)) =
         2 * d * G * D * p.beta1 / (1 - p.decay) := by ring
     rw [heq] at hb
     linarith
+  exact hregret
+
+/-- Projected AMSGrad has an explicit inverse-square-root convex ergodic rate under the paper schedules.
+The additional inverse-time term is the summable decaying-momentum error. -/
+theorem amsgrad_convex_convergence (P : AMSGradProcess d p g C)
+    {f : EuclideanSpace ℝ (Fin d) → ℝ} {D G : ℝ} (hD0 : 0 ≤ D) (hG0 : 0 ≤ G)
+    (hc : ConvexOn ℝ Set.univ f) (hg : ∀ t x, HasGradientAt f (g t x) x)
+    (z : EuclideanSpace ℝ (Fin d)) (hz : z ∈ C)
+    (hD : ∀ t i, |P.X t i - z i| ≤ D) (hG : ∀ t i, |g t (P.X t) i| ≤ G)
+    {T : ℕ} (hT : 0 < T) :
+    f (ergodicAverage P.X T) - f z ≤ amsgradRateConstant p d D G / Real.sqrt T +
+      (2 * d * G * D * p.beta1 / (1 - p.decay)) / T := by
+  have hregret := amsgrad_online_regret P hD0 hG0 (fun _ => hc) hg z hz hD hG T
   have hr := convex_regret_to_rate hc P.X z hT hregret
   have ht : 0 < (T : ℝ) := Nat.cast_pos.mpr hT
   have hs : 0 < Real.sqrt (T : ℝ) := Real.sqrt_pos.mpr ht
@@ -471,5 +485,13 @@ theorem amsgrad_convex_convergence (P : AMSGradProcess d p g C)
   ring_nf
   rw [hs2]
   ring
+
+/-- Convex feasibility is preserved by the arithmetic output average. -/
+theorem AMSGradProcess.ergodicAverage_mem (P : AMSGradProcess d p g C)
+    (hC : Convex ℝ C) {T : ℕ} (hT : 0 < T) : ergodicAverage P.X T ∈ C := by
+  have ht : 0 < (T : ℝ) := Nat.cast_pos.mpr hT
+  have hh := hC.centerMass_mem (t := Finset.range T) (w := fun _ => (1 : ℝ)) (z := P.X)
+    (fun _ _ => zero_le_one) (by simpa using ht) (fun t _ => P.feasible t)
+  simpa [Finset.centerMass, ergodicAverage] using hh
 
 end OptLean4
