@@ -41,6 +41,8 @@ does not justify substituting an iterate correlated with its oracle noise.
 | `OptLean4.Oracle` | Exact and stochastic gradient oracles; variance integrability and second-moment decomposition |
 | `OptLean4.Deterministic.GradDescent` | FTC descent lemma, one-step decrease, convex last-iterate rate, PL and strongly convex linear rates |
 | `OptLean4.Stochastic.SGD` | Objective integrability, expected descent, fresh-sample processes, PL/strongly convex noise-ball rates, convex average-gap bound |
+| `OptLean4.Tools.Recurrences` | Geometric forcing bounds, explicit inverse-time recurrence constants, positive-weight minimum bounds |
+| `OptLean4.Tools.ConvexSmooth` | Native convex gradient support, gradient monotonicity, convex-smooth interpolation, Baillon–Haddad cocoercivity |
 | `OptLean4` | Public entry point importing all modules |
 
 Every public definition and theorem is documented in its source file.
@@ -127,6 +129,24 @@ Mathlib: `348837d3aa976624060d7c35c183fff587c5a24a`.
 All transitive dependency revisions are recorded in `lake-manifest.json`.
 The Lake configuration treats warnings as errors and disables implicit variable
 declarations for the library.
+
+## Extension progress and mathematical specifications
+
+Phase 1 is implemented. `geom_series_bound` requires a nonnegative forcing
+term: without it, the requested bound can fail already at time zero.
+`diminishing_step_rate` uses the explicit constant
+`max (γ * a 0) (β² * C / (μβ - 1))`.
+`telescoping_weighted_avg` requires `T > 0`.
+
+`strong_convex_grad_norm_bound` requires that the reference value is attained.
+Merely being a global lower bound is insufficient: for `f(x) = x²`, `g(x) = 2x`,
+`μ = 2`, and `f_star = -1`, the proposed inequality at zero would be `2 ≤ 0`.
+The attained-value version reuses the already proved strong-convexity-to-PL lemma.
+
+References for these tools:
+
+- Bottou, Curtis, and Nocedal, [Optimization Methods for Large-Scale Machine Learning](https://leon.bottou.org/publications/pdf/tr-optml-2016.pdf), SIAM Review 60(2), 2018; diminishing-step recurrence analysis.
+- Bauschke and Combettes, [The Baillon–Haddad Theorem Revisited](https://arxiv.org/abs/0906.0807), Journal of Convex Analysis 17, 2010; convex smoothness and cocoercivity.
 
 To download only the cache needed by this project:
 
