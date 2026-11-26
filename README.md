@@ -55,6 +55,8 @@ does not justify substituting an iterate correlated with its oracle noise.
 | `OptLean4.Adaptive.Adam` | Projected AMSGrad process, paper-compatible schedules, moment invariants, weighted effective-step sum, online regret, feasible averages and static convergence |
 | `OptLean4.Robust.ClippedSGD` | Radial clipping, norm cap, measurability and integrability, finite-variance bias/second-moment bounds, expected clipped descent |
 | `OptLean4.Minimax.Extragradient` | Monotone/Lipschitz operators, two-evaluation update, distance decrease, comparator VI rate and bounded-test-set supremum gap |
+| `OptLean4.Duality.Fenchel` | Finite-valued conjugates, Fenchel–Young inequality and subgradient equivalence, conjugate convexity |
+| `OptLean4.Duality.Lagrange` | Real-valued dual infima, weak duality, KKT stationarity and primal-dual optimality certificates |
 | `OptLean4` | Public entry point importing all modules |
 
 Every public definition and theorem is documented in its source file.
@@ -288,10 +290,22 @@ AMSGrad gradients now have a time argument. The original unprojected AdaGrad
 API is retained alongside the new projected API. Existing stricter heavy-ball
 step choices remain valid under the enlarged bound.
 
+## Phases 7–11 development
+
+Phase 7 is complete. Phases 8–11 are in progress.
+Fenchel conjugates take values in `ℝ`, so finiteness is an explicit `BddAbove`
+hypothesis. The equality theorem proves both directions of the subgradient
+equivalence. Dual functions likewise use `BddBelow` when bounding their infima.
+KKT stationarity is the actual zero-gradient condition for the Lagrangian.
+The general zero-gap theorem requires Lagrangian minimization; the convex
+version derives minimization from stationarity and certifies primal and dual
+optimality. No constraint qualification or general strong-duality theorem is
+implicitly assumed.
+
 ## Public theorem inventory
 
-The library has 169 public theorems: 34 from v0.1 and 135 added in the six
-extension phases, across 14 new source modules. All names below are in the
+The library has 178 public theorems: 34 from v0.1 and 144 added in the
+extension phases, across 16 new source modules. All names below are in the
 `OptLean4` namespace. The module table above describes definitions and algorithms;
 this inventory includes the supporting theorems as well as the principal rates.
 
@@ -315,3 +329,5 @@ this inventory includes the supporting theorems as well as the principal rates.
 | [Adaptive/Adam](OptLean4/Adaptive/Adam.lean) | 24 | `AMSGradParameters.beta1_lt_one`, `AMSGradParameters.beta_bounds`, `AMSGradParameters.stepSize_pos`, `diagonal_projection_distance_le`, `AMSGradProcess.vhat_mono_step`, `AMSGradProcess.momentum_bound`, `AMSGradProcess.variance_bounds`, `AMSGradProcess.max_variance_bounds`, `AMSGradProcess.momentum_variance_bound`, `AMSGradProcess.weight_nonneg`, `AMSGradProcess.weight_mono`, `AMSGradProcess.weight_bound`, `AMSGradProcess.metricWeight_mono`, `AMSGradProcess.step_metric`, `AMSGradProcess.momentum_eq_zero_of_weight_eq_zero`, `AMSGradProcess.effective_ratio_bound`, `amsgrad_effective_step_sum_lemma`, `AMSGradParameters.beta_sum_le`, `AMSGradProcess.momentum_distance_step`, `AMSGradProcess.momentum_regret_bound`, `AMSGradProcess.gradient_momentum_pairing`, `amsgrad_online_regret`, `amsgrad_convex_convergence`, `AMSGradProcess.ergodicAverage_mem` |
 | [Robust/ClippedSGD](OptLean4/Robust/ClippedSGD.lean) | 12 | `clipGrad_norm_le`, `clipGrad_residual_norm`, `clipGrad_zero`, `clipGrad_residual_le`, `clipGrad_error_sq_le`, `clipGrad_residual_quadratic`, `clipGrad_aestronglyMeasurable`, `clipGrad_integrable`, `clipGrad_square_integrable`, `clipGrad_bias_variance_bound_of_pos`, `clipGrad_bias_variance_bound`, `clipped_sgd_one_step` |
 | [Minimax/Extragradient](OptLean4/Minimax/Extragradient.lean) | 6 | `extragradient_distance_identity`, `extragradient_pairing_step`, `extragradient_one_step`, `extragradient_vi_step`, `extragradient_ergodic_vi_rate`, `extragradient_bounded_gap_rate` |
+| [Duality/Fenchel](OptLean4/Duality/Fenchel.lean) | 4 | `fenchel_young_inequality`, `fenchel_conjugate_convexOn`, `fenchel_young_equality_iff_subgradient`, `isSubgradient_of_convex_gradient` |
+| [Duality/Lagrange](OptLean4/Duality/Lagrange.lean) | 5 | `weak_duality`, `convex_stationary_minimizes`, `kkt_implies_zero_duality_gap`, `convex_kkt_zero_duality_gap`, `convex_kkt_primal_dual_optimal` |

@@ -18,6 +18,8 @@ public import OptLean4.Adaptive.AdaGrad
 public import OptLean4.Adaptive.Adam
 public import OptLean4.Robust.ClippedSGD
 public import OptLean4.Minimax.Extragradient
+public import OptLean4.Duality.Fenchel
+public import OptLean4.Duality.Lagrange
 
 /-! # OptLean4
 
