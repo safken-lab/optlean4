@@ -185,4 +185,146 @@ theorem clipped_sgd_one_step {f : E → ℝ} {g : E → E} {L α lam σ : ℝ}
   have hnoise := mul_le_mul_of_nonneg_left hraw (show 0 ≤ L * α ^ 2 / 2 by positivity [h.1])
   nlinarith
 
+/-- Absorbing the clipping-bias pairing with Young's inequality yields a one-step descent
+bound with a `‖g x‖²` decrease term and explicit bias and threshold-noise penalties. -/
+theorem clipped_sgd_one_step_young {f : E → ℝ} {g : E → E} {L α lam σ : ℝ}
+    (h : HasLipschitzGradient f g L) (hα : 0 ≤ α) (hlam : 0 < lam) (x : E) (G : Ω → E)
+    (hG : Integrable G) (hsq : Integrable (fun ω => ‖G ω - g x‖ ^ 2))
+    (hmean : (∫ ω, G ω) = g x) (hvar : (∫ ω, ‖G ω - g x‖ ^ 2) ≤ σ ^ 2)
+    (hg : ‖g x‖ ≤ lam / 2) :
+    (∫ ω, f (x - α • clipGrad lam (G ω))) ≤ f x - (α / 2) * ‖g x‖ ^ 2 +
+      α * (8 * σ ^ 4 / lam ^ 2) + (L * α ^ 2 / 2) * lam ^ 2 := by
+  have h1 := clipped_sgd_one_step h hα hlam x G hG hsq hmean hvar hg
+  have hyoung : ‖g x‖ * (4 * σ ^ 2 / lam) ≤ ‖g x‖ ^ 2 / 2 + 8 * σ ^ 4 / lam ^ 2 := by
+    have hsq0 : 0 ≤ (‖g x‖ - 4 * σ ^ 2 / lam) ^ 2 := sq_nonneg _
+    have hexp : (‖g x‖ - 4 * σ ^ 2 / lam) ^ 2 =
+        ‖g x‖ ^ 2 - 2 * (‖g x‖ * (4 * σ ^ 2 / lam)) + 2 * (8 * σ ^ 4 / lam ^ 2) := by ring
+    linarith
+  have hm := mul_le_mul_of_nonneg_left hyoung hα
+  nlinarith
+
+/-- A multi-step clipped-SGD trajectory with time-varying step sizes `γ`, clipping thresholds
+`lam`, and fresh-sample finite-variance gradient oracles `O`. The structure records the actual
+pathwise clipped update and a fresh-sample transition law for arbitrary integrable test
+functions; no descent or convergence inequality is assumed. -/
+structure ClippedSGDProcess {g : E → E} {σ : ℝ}
+    (O : ℕ → StochasticGradientOracle Ω g σ) (γ lam : ℕ → ℝ)
+    (Ξ : Type*) [MeasureSpace Ξ] [IsProbabilityMeasure (volume : Measure Ξ)] where
+  /-- Deterministic initial iterate. -/
+  initial : E
+  /-- Random iterates along the trajectory. -/
+  iterate : ℕ → Ξ → E
+  /-- Sampled oracle noise at each step. -/
+  noise : ℕ → Ξ → Ω
+  /-- Every trajectory starts at `initial`. -/
+  initial_eq : ∀ ξ, iterate 0 ξ = initial
+  /-- Actual pathwise clipped-SGD update. -/
+  step : ∀ k ξ, iterate (k + 1) ξ =
+    iterate k ξ - γ k • clipGrad (lam k) ((O k).G (iterate k ξ) (noise k ξ))
+  /-- Fresh-sample transition identity for integrable test functions. -/
+  transition : ∀ (k : ℕ) (φ : E → ℝ),
+    Integrable (fun ξ => φ (iterate (k + 1) ξ)) →
+    Integrable (fun ξ =>
+      ∫ ω, φ (iterate k ξ - γ k • clipGrad (lam k) ((O k).G (iterate k ξ) ω))) →
+    (∫ ξ, φ (iterate (k + 1) ξ)) =
+      ∫ ξ, ∫ ω, φ (iterate k ξ - γ k • clipGrad (lam k) ((O k).G (iterate k ξ) ω))
+
+section MultiStep
+
+variable {Ξ : Type*} [MeasureSpace Ξ] [IsProbabilityMeasure (volume : Measure Ξ)]
+
+/-- Expected one-step smooth descent along a `ClippedSGDProcess` under finite-variance oracles
+and the half-threshold gradient condition. -/
+theorem clipped_sgd_expected_step {f : E → ℝ} {g : E → E} {L σ : ℝ}
+    {O : ℕ → StochasticGradientOracle Ω g σ} {γ lam : ℕ → ℝ}
+    (h : HasLipschitzGradient f g L) (P : ClippedSGDProcess O γ lam Ξ)
+    (hγ : ∀ k, 0 ≤ γ k) (hlam : ∀ k, 0 < lam k)
+    (hg : ∀ k ξ, ‖g (P.iterate k ξ)‖ ≤ lam k / 2)
+    (hobj : ∀ k, Integrable (fun ξ => f (P.iterate k ξ)))
+    (hgrad : ∀ k, Integrable (fun ξ => ‖g (P.iterate k ξ)‖ ^ 2))
+    (hkernel : ∀ k, Integrable (fun ξ =>
+      ∫ ω, f (P.iterate k ξ - γ k • clipGrad (lam k) ((O k).G (P.iterate k ξ) ω))))
+    (k : ℕ) :
+    (∫ ξ, f (P.iterate (k + 1) ξ)) ≤ (∫ ξ, f (P.iterate k ξ)) -
+      (γ k / 2) * (∫ ξ, ‖g (P.iterate k ξ)‖ ^ 2) +
+      γ k * (8 * σ ^ 4 / (lam k) ^ 2) + (L * (γ k) ^ 2 / 2) * (lam k) ^ 2 := by
+  have ha : Integrable (fun ξ => f (P.iterate k ξ) - (γ k / 2) * ‖g (P.iterate k ξ)‖ ^ 2) :=
+    (hobj k).sub ((hgrad k).const_mul (γ k / 2))
+  have hc : Integrable (fun _ξ : Ξ =>
+      γ k * (8 * σ ^ 4 / (lam k) ^ 2) + (L * (γ k) ^ 2 / 2) * (lam k) ^ 2) :=
+    integrable_const _
+  have hi := integral_mono (hkernel k) (ha.add hc) (fun ξ => by
+    have hs := clipped_sgd_one_step_young h (hγ k) (hlam k) (P.iterate k ξ)
+      ((O k).G (P.iterate k ξ)) ((O k).integrable _) ((O k).variance_integrable _)
+      ((O k).unbiased _) ((O k).variance_bound _) (hg k ξ)
+    simp only [Pi.add_apply]
+    linarith)
+  simp only [Pi.add_apply] at hi
+  rw [integral_add ha hc, integral_sub (hobj k) ((hgrad k).const_mul _),
+    integral_const_mul, integral_const, probReal_univ, one_smul] at hi
+  rw [P.transition k f (hobj (k + 1)) (hkernel k)]
+  linarith
+
+/-- Telescoping multi-step descent for finite-variance clipped SGD across `T` steps.
+This theorem uses the finite-variance (`p = 2`) clipping bias bound; it does not claim a
+heavy-tailed `p < 2` convergence rate. -/
+theorem clipped_sgd_multistep_descent {f : E → ℝ} {g : E → E} {L σ : ℝ}
+    {O : ℕ → StochasticGradientOracle Ω g σ} {γ lam : ℕ → ℝ}
+    (h : HasLipschitzGradient f g L) (P : ClippedSGDProcess O γ lam Ξ)
+    (hγ : ∀ k, 0 ≤ γ k) (hlam : ∀ k, 0 < lam k)
+    (hg : ∀ k ξ, ‖g (P.iterate k ξ)‖ ≤ lam k / 2)
+    (hobj : ∀ k, Integrable (fun ξ => f (P.iterate k ξ)))
+    (hgrad : ∀ k, Integrable (fun ξ => ‖g (P.iterate k ξ)‖ ^ 2))
+    (hkernel : ∀ k, Integrable (fun ξ =>
+      ∫ ω, f (P.iterate k ξ - γ k • clipGrad (lam k) ((O k).G (P.iterate k ξ) ω))))
+    (T : ℕ) :
+    (∑ k ∈ Finset.range T, γ k * (∫ ξ, ‖g (P.iterate k ξ)‖ ^ 2)) ≤
+      2 * (f P.initial - (∫ ξ, f (P.iterate T ξ))) +
+      ∑ k ∈ Finset.range T,
+        (16 * γ k * σ ^ 4 / (lam k) ^ 2 + L * (γ k) ^ 2 * (lam k) ^ 2) := by
+  have ht (N : ℕ) :
+      (∑ k ∈ Finset.range N, γ k * (∫ ξ, ‖g (P.iterate k ξ)‖ ^ 2)) ≤
+        2 * ((∫ ξ, f (P.iterate 0 ξ)) - (∫ ξ, f (P.iterate N ξ))) +
+        ∑ k ∈ Finset.range N,
+          (16 * γ k * σ ^ 4 / (lam k) ^ 2 + L * (γ k) ^ 2 * (lam k) ^ 2) := by
+    induction N with
+    | zero => simp
+    | succ N ih =>
+      rw [Finset.sum_range_succ, Finset.sum_range_succ]
+      have hs := clipped_sgd_expected_step h P hγ hlam hg hobj hgrad hkernel N
+      have halg : 2 * (γ N * (8 * σ ^ 4 / (lam N) ^ 2) + (L * (γ N) ^ 2 / 2) * (lam N) ^ 2) =
+          16 * γ N * σ ^ 4 / (lam N) ^ 2 + L * (γ N) ^ 2 * (lam N) ^ 2 := by ring
+      nlinarith
+  have hT := ht T
+  simp only [P.initial_eq, integral_const, probReal_univ, one_smul] at hT
+  exact hT
+
+/-- Weighted-average stationarity bound for finite-variance clipped SGD across `T > 0` steps,
+exposing the initial objective gap, step sizes, clipping thresholds, and noise variance. -/
+theorem clipped_sgd_stationarity_rate {f : E → ℝ} {g : E → E} {L σ f_star : ℝ}
+    {O : ℕ → StochasticGradientOracle Ω g σ} {γ lam : ℕ → ℝ}
+    (h : HasLipschitzGradient f g L) (P : ClippedSGDProcess O γ lam Ξ)
+    (hγ : ∀ k, 0 < γ k) (hlam : ∀ k, 0 < lam k)
+    (hg : ∀ k ξ, ‖g (P.iterate k ξ)‖ ≤ lam k / 2)
+    (hlower : ∀ x, f_star ≤ f x)
+    (hobj : ∀ k, Integrable (fun ξ => f (P.iterate k ξ)))
+    (hgrad : ∀ k, Integrable (fun ξ => ‖g (P.iterate k ξ)‖ ^ 2))
+    (hkernel : ∀ k, Integrable (fun ξ =>
+      ∫ ω, f (P.iterate k ξ - γ k • clipGrad (lam k) ((O k).G (P.iterate k ξ) ω))))
+    {T : ℕ} (hT : 0 < T) :
+    (∑ k ∈ Finset.range T, γ k * (∫ ξ, ‖g (P.iterate k ξ)‖ ^ 2)) /
+        (∑ k ∈ Finset.range T, γ k) ≤
+      (2 * (f P.initial - f_star) +
+        ∑ k ∈ Finset.range T,
+          (16 * γ k * σ ^ 4 / (lam k) ^ 2 + L * (γ k) ^ 2 * (lam k) ^ 2)) /
+        (∑ k ∈ Finset.range T, γ k) := by
+  have hp : 0 < ∑ k ∈ Finset.range T, γ k :=
+    Finset.sum_pos (fun k _ => hγ k) (Finset.nonempty_range_iff.mpr hT.ne')
+  have hlow := integral_mono (integrable_const f_star) (hobj T) (fun ξ => hlower (P.iterate T ξ))
+  simp only [integral_const, probReal_univ, one_smul] at hlow
+  have hsum := clipped_sgd_multistep_descent h P (fun k => (hγ k).le) hlam hg hobj hgrad hkernel T
+  exact div_le_div_of_nonneg_right (by linarith) hp.le
+
+end MultiStep
+
 end OptLean4

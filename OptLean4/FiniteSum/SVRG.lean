@@ -347,4 +347,68 @@ theorem svrg_sampled_epoch_contraction (P : FiniteSumProblem (E := E) n) {L μ �
   rw [Q.sampledOutput_expectation m z hobj hout]
   exact svrg_epoch_contraction P hc h hL hμ hη hsmall hsc z snapshot hz Q hobj hdist htrial hm hcontract
 
+variable {Ξ : Type*} [MeasureSpace Ξ] [IsProbabilityMeasure (volume : Measure Ξ)]
+
+/-- Successive SVRG epochs with actual sampled outputs and a fresh-output transition law.
+The inner probability space describes a fresh epoch conditional on its input snapshot;
+the outer space carries the entire snapshot trajectory. -/
+structure SVRGMultiEpoch (P : FiniteSumProblem (E := E) n) (η : ℝ) (m : ℕ) where
+  /-- Random outer snapshots. -/
+  snapshot : ℕ → Ξ → E
+  /-- A certified fresh inner epoch at each current snapshot. -/
+  epoch : ∀ s ξ, SVRGEpoch (Ω := Ω) P η (snapshot s ξ)
+  /-- Actual epoch-output draws. -/
+  draw : ℕ → Ξ → Fin m × Ω
+  /-- The next snapshot is an actual inner iterate. -/
+  step : ∀ s ξ, snapshot (s + 1) ξ = (epoch s ξ).sampledOutput m (draw s ξ)
+  /-- Fresh epoch and uniform output sampling, for arbitrary integrable tests. -/
+  transition : ∀ s (φ : E → ℝ), Integrable (fun ξ => φ (snapshot (s + 1) ξ)) →
+    Integrable (fun ξ => ∫ u, φ ((epoch s ξ).sampledOutput m u)
+      ∂(uniformEpochMeasure m).prod volume) →
+    (∫ ξ, φ (snapshot (s + 1) ξ)) =
+      ∫ ξ, ∫ u, φ ((epoch s ξ).sampledOutput m u) ∂(uniformEpochMeasure m).prod volume
+
+omit [IsProbabilityMeasure (volume : Measure Ξ)] in
+/-- Multi-epoch SVRG contracts expected suboptimality geometrically. Every epoch satisfies
+the actual inner update and sampled-output law; its contraction is derived from the
+single-epoch theorem rather than imposed as a process field. -/
+theorem svrg_multiepoch_convergence (P : FiniteSumProblem (E := E) n) {L μ η : ℝ}
+    (hc : ∀ i, ConvexOn ℝ Set.univ (P.component i))
+    (h : ∀ i, HasLipschitzGradient (P.component i) (P.gradient i) L)
+    (hL : 0 < L) (hμ : 0 < μ) (hη : 0 < η) (hsmall : η < 1 / (2 * L))
+    (hsc : IsStrongConvexWithGrad P.F P.gradF μ) (z : E) (hz : P.gradF z = 0)
+    {m : ℕ} (hm : 0 < m) (hcontract : svrgPaperFactor μ L η m < 1)
+    (Q : SVRGMultiEpoch (Ω := Ω) (Ξ := Ξ) P η m)
+    (hobj : ∀ s ξ k, Integrable (fun ω => P.F ((Q.epoch s ξ).X k ω)))
+    (hdist : ∀ s ξ k, Integrable (fun ω => ‖(Q.epoch s ξ).X k ω - z‖ ^ 2))
+    (htrial : ∀ s ξ k, Integrable (fun ω => finiteMean (fun i =>
+      ‖(Q.epoch s ξ).X k ω - η • svrgGrad P.gradient P.gradF
+        ((Q.epoch s ξ).X k ω) (Q.snapshot s ξ) i - z‖ ^ 2)))
+    (hout : ∀ s ξ, Integrable (fun u => P.F ((Q.epoch s ξ).sampledOutput m u) - P.F z)
+      ((uniformEpochMeasure m).prod volume))
+    (hgap : ∀ s, Integrable (fun ξ => P.F (Q.snapshot s ξ) - P.F z))
+    (hmix : ∀ s, Integrable (fun ξ => ∫ u, P.F ((Q.epoch s ξ).sampledOutput m u) - P.F z
+      ∂(uniformEpochMeasure m).prod volume)) (s : ℕ) :
+    (∫ ξ, P.F (Q.snapshot s ξ) - P.F z) ≤
+      (svrgPaperFactor μ L η m) ^ s * (∫ ξ, P.F (Q.snapshot 0 ξ) - P.F z) := by
+  let r := svrgPaperFactor μ L η m
+  have hr : 0 ≤ r := by
+    have hp : 0 < 1 - 2 * L * η := by
+      have hh := (lt_div_iff₀ (show 0 < 2 * L by positivity)).mp hsmall
+      nlinarith
+    dsimp [r, svrgPaperFactor]
+    positivity
+  have hs (t : ℕ) : (∫ ξ, P.F (Q.snapshot (t + 1) ξ) - P.F z) ≤
+      r * (∫ ξ, P.F (Q.snapshot t ξ) - P.F z) := by
+    rw [Q.transition t (fun x => P.F x - P.F z) (hgap (t + 1)) (hmix t)]
+    have hi := integral_mono (hmix t) ((hgap t).const_mul r) (fun ξ =>
+      (svrg_sampled_epoch_contraction P hc h hL hμ hη hsmall hsc z (Q.snapshot t ξ) hz
+        (Q.epoch t ξ) (hobj t ξ) (hdist t ξ) (htrial t ξ) hm hcontract (hout t ξ)).1)
+    simpa only [integral_const_mul] using hi
+  have hb := geom_series_bound
+    (a := fun t => ∫ ξ, P.F (Q.snapshot t ξ) - P.F z) (b := 0) (c := 1 - r)
+    (sub_pos.mpr hcontract) (by linarith) le_rfl
+    (fun t => by simpa only [sub_sub_cancel, add_zero] using hs t) s
+  simpa only [sub_sub_cancel, zero_div, add_zero] using hb
+
 end OptLean4

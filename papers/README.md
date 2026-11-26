@@ -1,0 +1,68 @@
+# Source Publications & Formalization Map
+
+This directory catalogs the foundational optimization papers and textbooks whose theorems, proof techniques, or algorithmic interfaces are formalized in **OptLean4**.
+
+> **Scope note:** OptLean4 formalizes *selected* results and modular proof frameworks from these works under explicit real Hilbert-space, integrability, and parameter-admissibility hypotheses. See [docs/guides/mathematical-scope.md](../docs/guides/mathematical-scope.md) for exact scope caveats and distinctions between specialized Lean statements and full-paper theorems.
+
+## Files in this folder
+
+- [`README.md`](README.md) — Complete catalog mapping each publication to its `OptLean4` module(s) and key verified theorems.
+- [`references.bib`](references.bib) — Ready-to-use BibTeX bibliography for all 26 cited publications.
+- [`fetch_open_access.py`](fetch_open_access.py) — Optional helper script to download freely available open-access PDFs into `papers/pdfs/` locally (gitignored so the repository remains lightweight and respects publisher copyrights).
+
+---
+
+## Paper-to-Lean Formalization Map
+
+### 1. Convex Analysis, Duality & Monotone Operators
+
+| # | Citation | Title | OptLean4 Module(s) | Key Formalized Results | Link |
+|---|---|---|---|---|---|
+| 1 | **Boyd & Vandenberghe (2004)** | *Convex Optimization* | `OptLean4.Duality.Lagrange`, `OptLean4.Duality.Fenchel` | Weak duality, KKT optimality certificates, Slater strong duality (`slater_strong_duality`), KKT necessity (`slater_kkt_necessity`) | [Stanford PDF](https://web.stanford.edu/~boyd/cvxbook/bv_cvxbook.pdf) |
+| 2 | **Rockafellar (1970)** | *Convex Analysis* | `OptLean4.Duality.Fenchel` | Fenchel–Young inequality & subgradient equality, Fenchel–Moreau biconjugacy (`fenchel_moreau_biconjugacy`), infimal convolution `(f □ g)* = f* + g*` (`fenchelConjugate_infConv`) | [Princeton Press](https://press.princeton.edu/books/paperback/9780691015866/convex-analysis) |
+| 3 | **Bauschke & Combettes (2010)** | *The Baillon–Haddad Theorem Revisited* | `OptLean4.Tools.ConvexSmooth` | Convex gradient monotonicity, convex-smooth interpolation, Baillon–Haddad cocoercivity (`cocoercivity`) | [arXiv:0906.0807](https://arxiv.org/abs/0906.0807) |
+| 4 | **Bauschke & Combettes (2017)** | *Convex Analysis and Monotone Operator Theory in Hilbert Spaces* | `OptLean4.Duality.Monotone`, `OptLean4.Nonsmooth.Proximal` | Set-valued monotonicity, resolvent firm non-expansiveness (`IsResolvent.firmly_nonexpansive`), Cayley operator, Douglas–Rachford Fejér monotonicity (`douglas_rachford_fejer_step`), Moreau envelope smoothness (`moreauEnvelope_smooth`) | [Springer](https://link.springer.com/book/10.1007/978-3-319-48311-5) |
+
+### 2. Nonsmooth, Proximal, Constrained & Primal–Dual Optimization
+
+| # | Citation | Title | OptLean4 Module(s) | Key Formalized Results | Link |
+|---|---|---|---|---|---|
+| 5 | **Beck & Teboulle (2009)** | *A Fast Iterative Shrinkage-Thresholding Algorithm for Linear Inverse Problems* | `OptLean4.Nonsmooth.Proximal` | Composite ISTA $O(1/T)$ (`ista_convex_rate`), FISTA $O(1/(t+1)^2)$ (`fista_convex_rate`) | [SIAM J. Imaging Sci.](https://epubs.siam.org/doi/10.1137/080716542) |
+| 6 | **Nesterov (2003 / 2018)** | *Introductory Lectures on Convex Optimization* | `OptLean4.Accelerated.Nesterov`, `OptLean4.SecondOrder.SelfConcordant`, `OptLean4.Deterministic.GradDescent` | Accelerated convex $O(1/(t+1)^2)$ (`nesterov_convex_rate`), strongly convex $(1-\sqrt{\mu/L})^t$ (`nesterov_strongly_convex_rate`), self-concordant damped & local quadratic Newton convergence (`standard_damped_newton_descent`, `newton_local_convergence`) | [PDF](https://hengshuaiyao.github.io/papers/nesterov03.pdf) |
+| 7 | **Jaggi (2013)** | *Revisiting Frank–Wolfe: Projection-Free Sparse Convex Optimization* | `OptLean4.Constrained.FrankWolfe` | Exact linear oracle gap, feasible iterates, $2LD^2/(t+2)$ rate (`frank_wolfe_rate`) | [PMLR PDF](https://proceedings.mlr.press/v28/jaggi13.pdf) |
+| 8 | **Korpelevich (1976)** | *The Extragradient Method for Finding Saddle Points and Other Problems* | `OptLean4.Minimax.Extragradient`, `OptLean4.Constrained.ProjectedVI` | Unconstrained extragradient $O(1/T)$ (`extragradient_ergodic_vi_rate`), constrained projected extragradient VI $O(1/T)$ (`projected_extragradient_vi_rate`), strongly monotone projected VI linear rate (`projected_vi_strongly_monotone_rate`) | [Classic PDF](https://cs.uwaterloo.ca/~y328yu/classics/extragrad.pdf) |
+| 9 | **Chambolle & Pock (2011)** | *A First-Order Primal–Dual Algorithm for Convex Problems with Applications to Imaging* | `OptLean4.PrimalDual.ChambollePock` | Primal-first extrapolated PDHG updates, block energy stability $\tau\sigma\|K\|^2 < 1$, ergodic $O(1/T)$ saddle gap (`chambolle_pock_ergodic_rate`) | [Optimization Online PDF](https://optimization-online.org/wp-content/uploads/2010/06/2646.pdf) |
+| 10 | **Boyd, Parikh, Chu, Peleato & Eckstein (2011)** | *Distributed Optimization and Statistical Learning via the Alternating Direction Method of Multipliers* | `OptLean4.PrimalDual.ADMM` | Augmented Lagrangian two-block ADMM updates and variational formulation | [Stanford PDF](https://web.stanford.edu/~boyd/papers/pdf/admm_distr_stats.pdf) |
+| 11 | **He & Yuan (2012)** | *On the $O(1/n)$ Convergence Rate of the Douglas–Rachford Alternating Direction Method* | `OptLean4.PrimalDual.ADMM` | Lyapunov-energy variational inequality and ergodic $O(1/T)$ primal–dual gap (`admm_ergodic_rate`) | [SIAM J. Numer. Anal.](https://epubs.siam.org/doi/10.1137/110836936) |
+
+### 3. Deterministic Smooth, Quasi-Newton & Second-Order Methods
+
+| # | Citation | Title | OptLean4 Module(s) | Key Formalized Results | Link |
+|---|---|---|---|---|---|
+| 12 | **Nocedal & Wright (2006)** | *Numerical Optimization* (2nd ed.) | `OptLean4.Deterministic.LineSearchBFGS` | Armijo line-search existence & $O(1/T)$ GD convergence (`armijo_gd_convergence`), BFGS symmetry, secant equation & positive-definiteness preservation (`bfgsUpdate_pos_def`), trust-region Cauchy-point decrease (`trust_region_cauchy_decrease`) | [Springer](https://link.springer.com/book/10.1007/978-0-387-40065-5) |
+| 13 | **Nesterov & Polyak (2006)** | *Cubic Regularization of Newton Method and Its Global Performance* | `OptLean4.SecondOrder.CubicNewton` | $L/6$ cubic Taylor remainder, derived stationarity with indefinite Hessians, nonconvex descent (`cubic_newton_stationarity_descent`), global $O(T^{-2/3})$ rate & $O(\varepsilon^{-3/2})$ complexity (`cubic_newton_complexity`) | [CORE DP PDF](https://webdoc.sub.gwdg.de/ebook/serien/e/CORE/dp2003-41.pdf) |
+| 14 | **Polyak (1964)** | *Some Methods of Speeding Up the Convergence of Iteration Methods* | `OptLean4.Adaptive.Momentum` | Heavy-ball momentum Lyapunov energy decrease (`heavy_ball_lyapunov_descent`, `heavy_ball_energy_monotone`) | [Math-Net.Ru](https://www.mathnet.ru/php/archive.phtml?jrnid=zvmmf&option_lang=eng&paperid=7713&wshow=paper) |
+
+### 4. Stochastic, Variance-Reduced, Online, Adaptive & Robust Optimization
+
+| # | Citation | Title | OptLean4 Module(s) | Key Formalized Results | Link |
+|---|---|---|---|---|---|
+| 15 | **Bottou, Curtis & Nocedal (2018)** | *Optimization Methods for Large-Scale Machine Learning* | `OptLean4.Tools.Recurrences`, `OptLean4.Stochastic.SGD`, `OptLean4.Stochastic.SGDRates` | Diminishing-step recurrence (`diminishing_step_rate`), PL noise-ball & inverse-time SGD rates (`sgd_pl_constant_step_rate`, `sgd_pl_diminishing_rate`), nonconvex $O(1/\sqrt{T})$ rate (`sgd_nonconvex_constant_rate`) | [PDF](https://leon.bottou.org/publications/pdf/tr-optml-2016.pdf) |
+| 16 | **Johnson & Zhang (2013)** | *Accelerating Stochastic Gradient Descent using Predictive Variance Reduction* | `OptLean4.FiniteSum.SVRG` | Unbiased SVRG estimator, $4L$ variance bound, Theorem 1 paper factor $\rho$, strict contraction, multi-epoch geometric convergence (`svrg_multiepoch_convergence`) | [NeurIPS PDF](https://proceedings.neurips.cc/paper/2013/file/ac1dd209cbcc5e5d1c6e28598e8cbbe8-Paper.pdf) |
+| 17 | **Defazio, Bach & Lacoste-Julien (2014)** | *SAGA: A Fast Incremental Gradient Method With Support for Non-Strongly Convex Composite Objectives* | `OptLean4.FiniteSum.SAGA` | SAGA table refresh, variance bound, Lyapunov contraction, smooth strongly convex linear convergence (`saga_linear_convergence`) | [NeurIPS PDF](https://proceedings.neurips.cc/paper_files/paper/2014/file/937964195d6fb3a55cd7cc578165f058-Paper.pdf) |
+| 18 | **Nguyen, Liu, Scheinberg & Takáč (2017)** | *SARAH: A Novel Method for Machine Learning Problems Using Stochastic Recursive Gradient* | `OptLean4.FiniteSum.SARAH` | Recursive SARAH/SPIDER estimator, exact orthogonal variance recursion (`sarah_variance_recursion`), nonconvex epoch stationarity rate (`sarah_nonconvex_epoch_rate`) | [PMLR PDF](https://proceedings.mlr.press/v70/nguyen17b/nguyen17b.pdf) |
+| 19 | **Nemirovski, Juditsky, Lan & Shapiro (2009)** | *Robust Stochastic Approximation Approach to Stochastic Programming* | `OptLean4.Geometry.Bregman`, `OptLean4.MirrorDescent.SMD` | Bregman three-point identity, filtered stochastic mirror descent, ergodic $O(1/\sqrt{T})$ rate (`smd_convex_ergodic_rate`, `smd_constant_step_rate`) | [Georgia Tech PDF](https://www2.isye.gatech.edu/~nemirovs/JudLanNemShap.pdf) |
+| 20 | **Hazan (2016)** | *Introduction to Online Convex Optimization* | `OptLean4.Online.FTRL` | Be-the-Leader lemma (`be_the_leader_lemma`), FTRL strong-convexity stability, general & tuned $O(\sqrt{T})$ regret (`ftrl_regret_bound`, `ftrl_sqrt_regret`) | [arXiv:1909.05207](https://arxiv.org/abs/1909.05207) |
+| 21 | **Duchi, Hazan & Singer (2011)** | *Adaptive Subgradient Methods for Online Learning and Stochastic Optimization* | `OptLean4.Adaptive.AdaGrad` | Adaptive scalar telescoping, unprojected & box-projected coordinate regret and $O(1/\sqrt{T})$ rates (`projected_adagrad_convex_regret_and_rate`) | [JMLR PDF](https://jmlr.org/papers/volume12/duchi11a/duchi11a.pdf) |
+| 22 | **Reddi, Kale & Kumar (2018)** | *On the Convergence of Adam and Beyond* | `OptLean4.Adaptive.Adam` | Projected AMSGrad process, moment invariants, weighted effective-step sum, online regret & static convergence (`amsgrad_online_regret`, `amsgrad_convex_convergence`) | [PDF](https://www.satyenkale.com/papers/amsgrad.pdf) |
+| 23 | **Gorbunov, Danilova & Gasnikov (2020)** | *Stochastic Optimization with Heavy-Tailed Noise via Accelerated Gradient Clipping* | `OptLean4.Robust.ClippedSGD`, `OptLean4.Robust.HeavyTailed` | Radial clipping bias $4\sigma^2/\lambda$ & variance $4\sigma^2$ bounds, multi-step clipped-SGD stationarity (`clipped_sgd_stationarity_rate`), central $p$-th moment & $(L_0, L_1)$-smoothness primitives (`generalized_smooth_descent_lemma`) | [NeurIPS PDF](https://proceedings.neurips.cc/paper_files/paper/2020/file/abd1c782880cc59759f4112fda0b8f98-Paper.pdf) |
+| 24 | **Azuma (1967) & Hoeffding (1963)** | *Weighted Sums of Certain Dependent Random Variables* / *Probability Inequalities for Sums of Bounded Random Variables* | `OptLean4.Stochastic.Concentration` | Conditional Hoeffding MGF (`conditional_hoeffding_mgf`), one-sided & two-sided Azuma–Hoeffding martingale concentration (`azuma_hoeffding`, `azuma_hoeffding_two_sided`) | [Project Euclid](https://projecteuclid.org/journals/tohoku-mathematical-journal/volume-19/issue-3/Weighted-sums-of-certain-dependent-random-variables/10.2748/tmj/1178243286.full) |
+
+### 5. Nonconvex KL, Stochastic Approximation & Decentralized Optimization
+
+| # | Citation | Title | OptLean4 Module(s) | Key Formalized Results | Link |
+|---|---|---|---|---|---|
+| 25 | **Robbins & Siegmund (1971); Neri & Powell (2024)** | *A Convergence Theorem for Non Negative Almost Supermartingales and Some Applications* | `OptLean4.StochasticApproximation.RobbinsSiegmund`, `OptLean4.StochasticApproximation.SA`, `OptLean4.StochasticApproximation.TwoTimescale` | Almost-sure Robbins–Siegmund with pathwise summable random errors (`robbins_siegmund`), Robbins–Monro a.s. & $L^2$ convergence (`SAProcess.almost_sure_convergence`), two-timescale coupled Lyapunov convergence (`two_timescale_coupled_convergence`) | [arXiv:2410.15986](https://arxiv.org/abs/2410.15986) |
+| 26 | **Attouch, Bolte & Svaiter (2013)** | *Convergence of Descent Methods for Semi-Algebraic and Tame Problems: Proximal Algorithms, Forward–Backward Splitting, and Regularized Gauss–Seidel Methods* | `OptLean4.NonConvex.KurdykaLojasiewicz` | Concave KL desingularizer, finite path length & critical-limit GD convergence (`kl_gradient_descent_convergence`), KL-exponent $\theta = 1/2$ linear GD rate (`kl_half_gd_linear_rate`) | [PDF](https://bolte.perso.math.cnrs.fr/MPA.pdf) |
+| 27 | **Lian, Zhang, Zhang, Hsieh, Zhang & Liu (2017)** | *Can Decentralized Algorithms Outperform Centralized Algorithms? A Case Study for Decentralized Parallel Stochastic Gradient Descent* | `OptLean4.Distributed.DecentralizedSGD` | Doubly stochastic mixing, consensus error bound (`dsgd_consensus_error_bound`), smooth nonconvex DSGD convergence (`dsgd_smooth_convergence`), independent-noise $1/m$ linear speedup (`dsgd_smooth_convergence_linear_speedup`) | [NeurIPS PDF](https://proceedings.neurips.cc/paper_files/paper/2017/file/f75526659f31040afeb61cb7133e4e6d-Paper.pdf) |
+| 28 | **Borkar (1997 / 2008)** | *Stochastic Approximation with Two Time Scales* | `OptLean4.StochasticApproximation.TwoTimescale` | Coupled two-timescale SA process, timescale-separated Lyapunov recurrence, coupled convergence of slow & fast tracking errors (`two_timescale_coupled_convergence`) | [Systems & Control Letters](https://doi.org/10.1016/S0167-6911(97)90015-3) |

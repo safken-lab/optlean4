@@ -3,6 +3,7 @@ module
 public import OptLean4.FiniteSum.Basic
 public import OptLean4.Adaptive.Momentum
 public import OptLean4.StochasticApproximation.RobbinsSiegmund
+public import OptLean4.Stochastic.SGDRates
 import Mathlib.Tactic
 
 /-! # Doubly stochastic mixing and decentralized consensus
@@ -464,4 +465,839 @@ theorem decentralized_gradient_stationarity_rate {W : Matrix (Fin m) (Fin m) ℝ
   nlinarith
 
 end Objective
+
+section StochasticDSGD
+
+open MeasureTheory
+
+/-! ### Finite-index averaging, product `ℓ²` norm, and integral-exchange helpers -/
+
+omit [InnerProductSpace ℝ E] in
+/-- The squared product `ℓ²` norm equals the sum of squared node norms. -/
+theorem networkState_norm_sq (X : NetworkState m E) :
+    ‖X‖ ^ 2 = ∑ i, ‖X i‖ ^ 2 := by
+  simpa using PiLp.norm_sq_eq_of_L2 (β := fun _ : Fin m => E) X
+
+/-- Mean per-node squared disagreement across the network. -/
+noncomputable def networkConsensusError (X : NetworkState m E) : ℝ :=
+  finiteMean (fun i => ‖X i - networkMean X‖ ^ 2)
+
+/-- Mean per-node consensus error equals the normalized squared `ℓ²` norm of `networkCenter`. -/
+theorem networkConsensusError_eq (X : NetworkState m E) :
+    networkConsensusError X = (m : ℝ)⁻¹ * ‖networkCenter X‖ ^ 2 := by
+  rw [networkConsensusError, finiteMean, smul_eq_mul, networkState_norm_sq]
+  rfl
+
+/-- Mean per-node consensus error is nonnegative. -/
+theorem networkConsensusError_nonneg (X : NetworkState m E) :
+    0 ≤ networkConsensusError X :=
+  mul_nonneg (inv_nonneg.mpr (Nat.cast_nonneg m)) (Finset.sum_nonneg fun _ _ => sq_nonneg _)
+
+omit [InnerProductSpace ℝ E] in
+/-- Three-term squared triangle inequality. -/
+theorem norm_add_three_sq_le (a b c : E) :
+    ‖a + b + c‖ ^ 2 ≤ 3 * (‖a‖ ^ 2 + ‖b‖ ^ 2 + ‖c‖ ^ 2) := by
+  have h1 : ‖a + b + c‖ ≤ ‖a‖ + ‖b‖ + ‖c‖ :=
+    (norm_add_le (a + b) c).trans (add_le_add (norm_add_le a b) le_rfl)
+  have hsq := (sq_le_sq₀ (norm_nonneg _) (by positivity : 0 ≤ ‖a‖ + ‖b‖ + ‖c‖)).mpr h1
+  nlinarith [sq_nonneg (‖a‖ - ‖b‖), sq_nonneg (‖b‖ - ‖c‖), sq_nonneg (‖a‖ - ‖c‖)]
+
+/-- Squared Jensen inequality for `finiteMean` on a nonempty index set. -/
+theorem norm_finiteMean_sq_le (hm : 0 < m) (v : Fin m → E) :
+    ‖finiteMean v‖ ^ 2 ≤ finiteMean (fun i => ‖v i‖ ^ 2) := by
+  have hc := finiteMean_centered_sq hm v
+  have hn : 0 ≤ finiteMean (fun i => ‖v i - finiteMean v‖ ^ 2) :=
+    mul_nonneg (inv_nonneg.mpr (Nat.cast_nonneg m)) (Finset.sum_nonneg fun _ _ => sq_nonneg _)
+  linarith
+
+variable {Ω : Type*} [MeasureSpace Ω]
+
+omit [NormedAddCommGroup E] [InnerProductSpace ℝ E] in
+/-- Scalar finite averaging commutes with Bochner integration. -/
+theorem finiteMean_integral_eq (f : Fin m → Ω → ℝ) (hf : ∀ i, Integrable (f i)) :
+    finiteMean (fun i => ∫ ω, f i ω) = ∫ ω, finiteMean (fun i => f i ω) := by
+  simp only [finiteMean, smul_eq_mul]
+  rw [integral_const_mul, integral_finsetSum Finset.univ (fun i _ => hf i)]
+
+/-- Hilbert-space finite averaging commutes with Bochner integration. -/
+theorem networkMean_integral_eq (V : Fin m → Ω → E) (hV : ∀ i, Integrable (V i)) :
+    (∫ ω, finiteMean (fun i => V i ω)) = finiteMean (fun i => ∫ ω, V i ω) := by
+  simp only [finiteMean]
+  rw [integral_smul, integral_finsetSum Finset.univ (fun i _ => hV i)]
+
+variable [IsProbabilityMeasure (volume : Measure Ω)]
+
+/-- Network vector of stochastic node gradients evaluated at each node's local state. -/
+def networkOracleDir {g : Fin m → E → E} {σ : ℝ}
+    (O : ∀ i : Fin m, StochasticGradientOracle Ω (g i) σ)
+    (X : NetworkState m E) (ω : Ω) : NetworkState m E :=
+  WithLp.toLp 2 (fun i => (O i).G (X i) ω)
+
+/-- The averaged stochastic node direction is `L²`-integrable. -/
+theorem networkOracleDir_mean_memLp {g : Fin m → E → E} {σ : ℝ}
+    (O : ∀ i : Fin m, StochasticGradientOracle Ω (g i) σ) (X : NetworkState m E) :
+    MemLp (fun ω => networkMean (networkOracleDir O X ω)) 2 volume := by
+  have hi : ∀ i : Fin m, MemLp ((O i).G (X i)) 2 volume := fun i =>
+    (memLp_two_iff_integrable_sq_norm ((O i).integrable (X i)).aestronglyMeasurable).mpr
+      ((O i).square_integrable (X i))
+  have hsum : MemLp (fun ω => ∑ i : Fin m, (O i).G (X i) ω) 2 volume :=
+    memLp_finsetSum Finset.univ (fun i _ => hi i)
+  exact hsum.const_smul ((m : ℝ)⁻¹)
+
+/-- The averaged stochastic node direction is Bochner integrable. -/
+theorem networkOracleDir_mean_integrable {g : Fin m → E → E} {σ : ℝ}
+    (O : ∀ i : Fin m, StochasticGradientOracle Ω (g i) σ) (X : NetworkState m E) :
+    Integrable (fun ω => networkMean (networkOracleDir O X ω)) :=
+  (networkOracleDir_mean_memLp O X).integrable (by norm_num)
+
+/-- The squared norm of the averaged stochastic node direction is integrable. -/
+theorem networkOracleDir_mean_sq_integrable {g : Fin m → E → E} {σ : ℝ}
+    (O : ∀ i : Fin m, StochasticGradientOracle Ω (g i) σ) (X : NetworkState m E) :
+    Integrable (fun ω => ‖networkMean (networkOracleDir O X ω)‖ ^ 2) :=
+  (memLp_two_iff_integrable_sq_norm
+    (networkOracleDir_mean_memLp O X).aestronglyMeasurable).mp (networkOracleDir_mean_memLp O X)
+
+/-- The squared disagreement norm of the stochastic node directions is integrable. -/
+theorem networkOracleDir_center_sq_integrable {g : Fin m → E → E} {σ : ℝ}
+    (O : ∀ i : Fin m, StochasticGradientOracle Ω (g i) σ) (X : NetworkState m E) :
+    Integrable (fun ω => ‖networkCenter (networkOracleDir O X ω)‖ ^ 2) := by
+  have hm := networkOracleDir_mean_memLp O X
+  have hcomp (i : Fin m) :
+      Integrable (fun ω => ‖(O i).G (X i) ω - networkMean (networkOracleDir O X ω)‖ ^ 2) := by
+    have hi : MemLp ((O i).G (X i)) 2 volume :=
+      (memLp_two_iff_integrable_sq_norm ((O i).integrable (X i)).aestronglyMeasurable).mpr
+        ((O i).square_integrable (X i))
+    have hdiff := hi.sub hm
+    exact (memLp_two_iff_integrable_sq_norm hdiff.aestronglyMeasurable).mp hdiff
+  simp_rw [networkState_norm_sq]
+  exact integrable_finsetSum Finset.univ (fun i _ => hcomp i)
+
+/-- After one decentralized step, the squared disagreement norm is integrable. -/
+theorem networkOracleDir_step_center_sq_integrable {W : Matrix (Fin m) (Fin m) ℝ}
+    (hW : DoublyStochastic W) {g : Fin m → E → E} {σ : ℝ}
+    (O : ∀ i : Fin m, StochasticGradientOracle Ω (g i) σ) (η : ℝ) (X : NetworkState m E) :
+    Integrable (fun ω =>
+      ‖networkCenter (decentralizedStep W η X (networkOracleDir O X ω))‖ ^ 2) := by
+  have hm := networkOracleDir_mean_memLp O X
+  have hcomp (i : Fin m) :
+      Integrable (fun ω =>
+        ‖(networkMix W X - networkBroadcast m (networkMean X)) i -
+          η • ((O i).G (X i) ω - networkMean (networkOracleDir O X ω))‖ ^ 2) := by
+    have hi : MemLp ((O i).G (X i)) 2 volume :=
+      (memLp_two_iff_integrable_sq_norm ((O i).integrable (X i)).aestronglyMeasurable).mpr
+        ((O i).square_integrable (X i))
+    have hmem : MemLp (fun ω =>
+        (networkMix W X - networkBroadcast m (networkMean X)) i -
+          η • ((O i).G (X i) ω - networkMean (networkOracleDir O X ω))) 2 volume :=
+      (memLp_const _).sub ((hi.sub hm).const_smul η)
+    exact (memLp_two_iff_integrable_sq_norm hmem.aestronglyMeasurable).mp hmem
+  simp_rw [networkCenter_step hW, networkState_norm_sq]
+  exact integrable_finsetSum Finset.univ (fun i _ => hcomp i)
+
+variable [CompleteSpace E]
+
+/-- Uniform bounded data heterogeneity across network nodes:
+`m⁻¹ ∑ i, ‖∇f_i(x) - ∇F(x)‖² ≤ ζ²` for every point `x`. -/
+def HasDataHeterogeneity (P : FiniteSumProblem (E := E) m) (ζ : ℝ) : Prop :=
+  ∀ x, finiteMean (fun i => ‖P.gradient i x - P.gradF x‖ ^ 2) ≤ ζ ^ 2
+
+/-- Expected centered direction disagreement splits into local smoothness bias,
+sampling variance `σ²`, and data heterogeneity `ζ²`. -/
+theorem dsgd_direction_disagreement_bound (P : FiniteSumProblem (E := E) m) {L σ ζ : ℝ}
+    (hcomp : ∀ i, HasLipschitzGradient (P.component i) (P.gradient i) L)
+    (hhet : HasDataHeterogeneity P ζ)
+    (O : ∀ i : Fin m, StochasticGradientOracle Ω (P.gradient i) σ)
+    (X : NetworkState m E) :
+    (∫ ω, networkConsensusError (networkOracleDir O X ω)) ≤
+      3 * L ^ 2 * networkConsensusError X + 3 * σ ^ 2 + 3 * ζ ^ 2 := by
+  have hm := P.positive
+  have hL : 0 ≤ L := (hcomp ⟨0, hm⟩).1
+  have hcent_int : Integrable (fun ω => networkConsensusError (networkOracleDir O X ω)) := by
+    simp_rw [networkConsensusError_eq]
+    exact (networkOracleDir_center_sq_integrable O X).const_mul _
+  have hnoise_int : Integrable (fun ω =>
+      finiteMean (fun i => ‖(O i).G (X i) ω - P.gradient i (X i)‖ ^ 2)) := by
+    simp only [finiteMean, smul_eq_mul]
+    exact (integrable_finsetSum Finset.univ fun i _ =>
+      (O i).variance_integrable (X i)).const_mul _
+  have hpw (ω : Ω) : networkConsensusError (networkOracleDir O X ω) ≤
+      3 * finiteMean (fun i => ‖(O i).G (X i) ω - P.gradient i (X i)‖ ^ 2) +
+      3 * L ^ 2 * networkConsensusError X + 3 * ζ ^ 2 := by
+    let v : Fin m → E := fun i => (O i).G (X i) ω - P.gradF (networkMean X)
+    have hshift : networkConsensusError (networkOracleDir O X ω) =
+        finiteMean (fun i => ‖v i - finiteMean v‖ ^ 2) := by
+      simp only [networkConsensusError, v, networkMean, networkOracleDir, PiLp.toLp_apply]
+      rw [finiteMean_sub, finiteMean_const hm]
+      congr 1; funext i; congr 2; abel
+    have hle1 : networkConsensusError (networkOracleDir O X ω) ≤
+        finiteMean (fun i => ‖(O i).G (X i) ω - P.gradF (networkMean X)‖ ^ 2) := by
+      rw [hshift]
+      exact finiteMean_centered_sq_le hm v
+    have hsplit (i : Fin m) :
+        ‖(O i).G (X i) ω - P.gradF (networkMean X)‖ ^ 2 ≤
+          3 * (‖(O i).G (X i) ω - P.gradient i (X i)‖ ^ 2 +
+            ‖P.gradient i (X i) - P.gradient i (networkMean X)‖ ^ 2 +
+            ‖P.gradient i (networkMean X) - P.gradF (networkMean X)‖ ^ 2) := by
+      have heq : (O i).G (X i) ω - P.gradF (networkMean X) =
+          ((O i).G (X i) ω - P.gradient i (X i)) +
+          (P.gradient i (X i) - P.gradient i (networkMean X)) +
+          (P.gradient i (networkMean X) - P.gradF (networkMean X)) := by abel
+      rw [heq]
+      exact norm_add_three_sq_le _ _ _
+    have hlip (i : Fin m) :
+        ‖P.gradient i (X i) - P.gradient i (networkMean X)‖ ^ 2 ≤
+          L ^ 2 * ‖X i - networkMean X‖ ^ 2 := by
+      have hh := (hcomp i).2.2 (X i) (networkMean X)
+      have hs := (sq_le_sq₀ (norm_nonneg _) (mul_nonneg hL (norm_nonneg _))).mpr hh
+      simpa only [mul_pow] using hs
+    have havg := finiteMean_mono hsplit
+    simp only [finiteMean_mul, finiteMean_add] at havg
+    have hlip_avg :
+        finiteMean (fun i => ‖P.gradient i (X i) - P.gradient i (networkMean X)‖ ^ 2) ≤
+          L ^ 2 * networkConsensusError X := by
+      calc
+        _ ≤ finiteMean (fun i => L ^ 2 * ‖X i - networkMean X‖ ^ 2) := finiteMean_mono hlip
+        _ = L ^ 2 * networkConsensusError X := finiteMean_mul _ _
+    have hhet_avg := hhet (networkMean X)
+    nlinarith
+  have hi := integral_mono hcent_int
+    ((hnoise_int.const_mul 3).add (integrable_const (3 * L ^ 2 * networkConsensusError X + 3 * ζ ^ 2)))
+    (fun ω => by simp only [Pi.add_apply]; linarith [hpw ω])
+  simp only [Pi.add_apply] at hi
+  rw [integral_add (hnoise_int.const_mul 3) (integrable_const _),
+    integral_const_mul, integral_const, probReal_univ, one_smul,
+    ← finiteMean_integral_eq _ (fun i => (O i).variance_integrable (X i))] at hi
+  have hvar : finiteMean (fun i => ∫ ω, ‖(O i).G (X i) ω - P.gradient i (X i)‖ ^ 2) ≤ σ ^ 2 :=
+    (finiteMean_mono fun i => (O i).variance_bound (X i)).trans_eq (finiteMean_const hm _)
+  nlinarith
+
+/-- One-step expected consensus contraction under the small-step condition
+`6 * L² * η² ≤ (1 - ρ)²`. -/
+theorem dsgd_consensus_one_step {W : Matrix (Fin m) (Fin m) ℝ} {ρ L σ ζ η : ℝ}
+    (hW : DoublyStochastic W) (H : HasConsensusContraction (E := E) W ρ)
+    (P : FiniteSumProblem (E := E) m)
+    (hcomp : ∀ i, HasLipschitzGradient (P.component i) (P.gradient i) L)
+    (hhet : HasDataHeterogeneity P ζ)
+    (O : ∀ i : Fin m, StochasticGradientOracle Ω (P.gradient i) σ)
+    (hsmall : 6 * L ^ 2 * η ^ 2 ≤ (1 - ρ) ^ 2) (X : NetworkState m E) :
+    (∫ ω, networkConsensusError (decentralizedStep W η X (networkOracleDir O X ω))) ≤
+      (1 - (1 - ρ) / 2) * networkConsensusError X + 3 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ) := by
+  have hp : 0 < 1 - ρ := sub_pos.mpr H.lt_one
+  have hinv : 0 ≤ (m : ℝ)⁻¹ := inv_nonneg.mpr (Nat.cast_nonneg m)
+  have hstep := decentralized_expected_square_step (μ := volume) hW H
+    (fun _ => X) (networkOracleDir O X)
+    (fun ω => decentralizedStep W η X (networkOracleDir O X ω))
+    (fun _ => rfl) (integrable_const _)
+    (networkOracleDir_center_sq_integrable O X)
+    (networkOracleDir_step_center_sq_integrable hW O η X)
+  simp only [integral_const, probReal_univ, one_smul] at hstep
+  have hmul := mul_le_mul_of_nonneg_left hstep hinv
+  have hleft : (m : ℝ)⁻¹ * (∫ ω, ‖networkCenter (decentralizedStep W η X (networkOracleDir O X ω))‖ ^ 2) =
+      ∫ ω, networkConsensusError (decentralizedStep W η X (networkOracleDir O X ω)) := by
+    simp_rw [networkConsensusError_eq, integral_const_mul]
+  have hdir : (m : ℝ)⁻¹ * (∫ ω, ‖networkCenter (networkOracleDir O X ω)‖ ^ 2) =
+      ∫ ω, networkConsensusError (networkOracleDir O X ω) := by
+    simp_rw [networkConsensusError_eq, integral_const_mul]
+  rw [hleft, mul_add, ← mul_assoc, mul_comm (m : ℝ)⁻¹ ρ, mul_assoc, ← networkConsensusError_eq,
+    ← mul_assoc, mul_comm (m : ℝ)⁻¹ (η ^ 2 / (1 - ρ)), mul_assoc, hdir] at hmul
+  have hbd := dsgd_direction_disagreement_bound P hcomp hhet O X
+  have hbd' := mul_le_mul_of_nonneg_left hbd (div_nonneg (sq_nonneg η) hp.le)
+  have hcoeff : η ^ 2 / (1 - ρ) * (3 * L ^ 2) ≤ (1 - ρ) / 2 := by
+    rw [show η ^ 2 / (1 - ρ) * (3 * L ^ 2) = 3 * L ^ 2 * η ^ 2 / (1 - ρ) by ring]
+    rw [div_le_div_iff₀ hp (by norm_num : (0 : ℝ) < 2)]
+    nlinarith
+  have hC := mul_le_mul_of_nonneg_right hcoeff (networkConsensusError_nonneg X)
+  have halg : η ^ 2 / (1 - ρ) * (3 * L ^ 2 * networkConsensusError X + 3 * σ ^ 2 + 3 * ζ ^ 2) =
+      (η ^ 2 / (1 - ρ) * (3 * L ^ 2)) * networkConsensusError X +
+        3 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ) := by ring
+  rw [halg] at hbd'
+  nlinarith
+
+/-- One-step expected descent of the average objective `P.F (networkMean X)` under
+`0 ≤ η ≤ 1 / L`. Local evaluation bias is retained explicitly as `(η * L² / 2) * C(X)`.
+Without cross-node noise independence, the sampling variance enters as `(L * η² / 2) * σ²`
+(no `1 / m` linear-speedup factor is claimed). -/
+theorem dsgd_objective_one_step {W : Matrix (Fin m) (Fin m) ℝ} {L σ η : ℝ}
+    (hW : DoublyStochastic W) (P : FiniteSumProblem (E := E) m)
+    (hcomp : ∀ i, HasLipschitzGradient (P.component i) (P.gradient i) L)
+    (hL : 0 < L) (hη : 0 ≤ η) (hηL : η ≤ 1 / L)
+    (O : ∀ i : Fin m, StochasticGradientOracle Ω (P.gradient i) σ)
+    (X : NetworkState m E) :
+    (∫ ω, P.F (networkMean (decentralizedStep W η X (networkOracleDir O X ω)))) ≤
+      P.F (networkMean X) - (η / 2) * ‖P.gradF (networkMean X)‖ ^ 2 +
+        (η * L ^ 2 / 2) * networkConsensusError X + (L * η ^ 2 / 2) * σ ^ 2 := by
+  have hm := P.positive
+  have hF := finite_sum_smooth P hcomp
+  let xbar := networkMean X
+  let gbar := finiteMean (fun i => P.gradient i (X i))
+  let Gbar : Ω → E := fun ω => networkMean (networkOracleDir O X ω)
+  have hGbar_int : Integrable Gbar := networkOracleDir_mean_integrable O X
+  have hGbar_sq : Integrable (fun ω => ‖Gbar ω‖ ^ 2) := networkOracleDir_mean_sq_integrable O X
+  have hGbar_mean : (∫ ω, Gbar ω) = gbar := by
+    change (∫ ω, finiteMean (fun i => (O i).G (X i) ω)) = _
+    rw [networkMean_integral_eq _ (fun i => (O i).integrable (X i))]
+    congr 1; funext i; exact (O i).unbiased (X i)
+  have hGbar_var_int : Integrable (fun ω => ‖Gbar ω - gbar‖ ^ 2) := by
+    simp_rw [norm_sub_sq_real]
+    exact (hGbar_sq.sub ((hGbar_int.inner_const gbar).const_mul 2)).add (integrable_const _)
+  have hGbar_second : (∫ ω, ‖Gbar ω‖ ^ 2) = (∫ ω, ‖Gbar ω - gbar‖ ^ 2) + ‖gbar‖ ^ 2 := by
+    have hi : Integrable (fun ω => inner ℝ gbar (Gbar ω)) := hGbar_int.const_inner gbar
+    have ht : Integrable (fun ω => 2 * inner ℝ gbar (Gbar ω)) := hi.const_mul 2
+    have hs : Integrable (fun ω => ‖Gbar ω‖ ^ 2 - 2 * inner ℝ gbar (Gbar ω)) := hGbar_sq.sub ht
+    have hv : (∫ ω, ‖Gbar ω - gbar‖ ^ 2) = (∫ ω, ‖Gbar ω‖ ^ 2) - ‖gbar‖ ^ 2 := by
+      simp_rw [norm_sub_sq_real, real_inner_comm gbar]
+      rw [integral_add hs (integrable_const _), integral_sub hGbar_sq ht,
+        integral_const_mul, integral_inner hGbar_int, hGbar_mean]
+      simp; ring
+    linarith
+  have hGbar_var : (∫ ω, ‖Gbar ω - gbar‖ ^ 2) ≤ σ ^ 2 := by
+    have hnoise_int : Integrable (fun ω =>
+        finiteMean (fun i => ‖(O i).G (X i) ω - P.gradient i (X i)‖ ^ 2)) := by
+      simp only [finiteMean, smul_eq_mul]
+      exact (integrable_finsetSum Finset.univ fun i _ =>
+        (O i).variance_integrable (X i)).const_mul _
+    have hpw (ω : Ω) : ‖Gbar ω - gbar‖ ^ 2 ≤
+        finiteMean (fun i => ‖(O i).G (X i) ω - P.gradient i (X i)‖ ^ 2) := by
+      have heq : Gbar ω - gbar = finiteMean (fun i => (O i).G (X i) ω - P.gradient i (X i)) := by
+        simp only [Gbar, gbar, networkMean, networkOracleDir, PiLp.toLp_apply, finiteMean_sub]
+      rw [heq]
+      exact norm_finiteMean_sq_le hm _
+    have hi := integral_mono hGbar_var_int hnoise_int hpw
+    rw [← finiteMean_integral_eq _ (fun i => (O i).variance_integrable (X i))] at hi
+    exact hi.trans ((finiteMean_mono fun i => (O i).variance_bound (X i)).trans_eq
+      (finiteMean_const hm _))
+  have hstep_eq (ω : Ω) :
+      networkMean (decentralizedStep W η X (networkOracleDir O X ω)) = xbar - η • Gbar ω := by
+    rw [decentralizedStep, networkMean_sub, networkMean_mix hW, networkMean_smul]
+  simp_rw [hstep_eq]
+  have hy_mem : MemLp (fun ω => xbar - η • Gbar ω) 2 volume :=
+    (memLp_const xbar).sub ((networkOracleDir_mean_memLp O X).const_smul η)
+  have hobj_int : Integrable (fun ω => P.F (xbar - η • Gbar ω)) :=
+    smooth_objective_integrable hF _ (hy_mem.integrable (by norm_num))
+      ((memLp_two_iff_integrable_sq_norm hy_mem.aestronglyMeasurable).mp hy_mem)
+  have ha : Integrable (fun ω => P.F xbar - η * inner ℝ (P.gradF xbar) (Gbar ω)) :=
+    (integrable_const _).sub ((hGbar_int.const_inner (P.gradF xbar)).const_mul η)
+  have hb : Integrable (fun ω => (L * η ^ 2 / 2) * ‖Gbar ω‖ ^ 2) := hGbar_sq.const_mul _
+  have hi := integral_mono hobj_int (ha.add hb)
+    (fun ω => direction_step_upper_bound hF xbar (Gbar ω) η)
+  simp only [Pi.add_apply] at hi
+  rw [integral_add ha hb, integral_sub (integrable_const _)
+    ((hGbar_int.const_inner (P.gradF xbar)).const_mul η),
+    integral_const_mul, integral_const_mul, integral_inner hGbar_int, hGbar_mean,
+    integral_const, probReal_univ, one_smul] at hi
+  have hpol : inner ℝ (P.gradF xbar) gbar =
+      (‖P.gradF xbar‖ ^ 2 + ‖gbar‖ ^ 2 - ‖P.gradF xbar - gbar‖ ^ 2) / 2 := by
+    have hns := norm_sub_sq_real (P.gradF xbar) gbar
+    linarith
+  have hbias : ‖P.gradF xbar - gbar‖ ^ 2 ≤ L ^ 2 * networkConsensusError X := by
+    have heq : P.gradF xbar - gbar =
+        finiteMean (fun i => P.gradient i xbar - P.gradient i (X i)) := by
+      simp only [FiniteSumProblem.gradF, gbar, finiteMean_sub]
+    rw [heq]
+    calc
+      _ ≤ finiteMean (fun i => ‖P.gradient i xbar - P.gradient i (X i)‖ ^ 2) :=
+        norm_finiteMean_sq_le hm _
+      _ ≤ finiteMean (fun i => L ^ 2 * ‖X i - xbar‖ ^ 2) := finiteMean_mono fun i => by
+        have hl := (hcomp i).2.2 xbar (X i)
+        rw [norm_sub_rev xbar (X i)] at hl
+        have hs := (sq_le_sq₀ (norm_nonneg _) (mul_nonneg hL.le (norm_nonneg _))).mpr hl
+        simpa only [mul_pow] using hs
+      _ = L ^ 2 * networkConsensusError X := finiteMean_mul _ _
+  have hLη : L * η ≤ 1 := by
+    have hh := (le_div_iff₀ hL).mp hηL
+    nlinarith
+  have hdrop : 0 ≤ (η / 2) * (1 - L * η) * ‖gbar‖ ^ 2 := by
+    nlinarith [mul_nonneg hη (sub_nonneg.mpr hLη), sq_nonneg ‖gbar‖]
+  have hvar' := mul_le_mul_of_nonneg_left hGbar_var (by positivity : 0 ≤ L * η ^ 2 / 2)
+  have hbias' := mul_le_mul_of_nonneg_left hbias (by positivity : 0 ≤ η / 2)
+  rw [hpol, hGbar_second] at hi
+  change (∫ ω, P.F (xbar - η • Gbar ω)) ≤
+    P.F xbar - (η / 2) * ‖P.gradF xbar‖ ^ 2 +
+      (η * L ^ 2 / 2) * networkConsensusError X + (L * η ^ 2 / 2) * σ ^ 2
+  nlinarith
+
+/-- A decentralized SGD trajectory on a network of `m` nodes with doubly stochastic mixing `W`,
+node stochastic gradient oracles `O`, and step schedule `η`. The structure records the actual
+pathwise decentralized update and a fresh-sample Markov transition law for arbitrary integrable
+test functions; no consensus or convergence inequality is assumed. -/
+structure DSGDProcess {g : Fin m → E → E} {σ : ℝ}
+    (W : Matrix (Fin m) (Fin m) ℝ)
+    (O : ∀ i : Fin m, StochasticGradientOracle Ω (g i) σ)
+    (η : ℕ → ℝ)
+    (Ξ : Type*) [MeasureSpace Ξ] [IsProbabilityMeasure (volume : Measure Ξ)] where
+  /-- Deterministic initial network state. -/
+  initial : NetworkState m E
+  /-- Random network states along the trajectory. -/
+  state : ℕ → Ξ → NetworkState m E
+  /-- Sampled oracle noise at each step. -/
+  noise : ℕ → Ξ → Ω
+  /-- Every trajectory starts at `initial`. -/
+  initial_eq : ∀ ξ, state 0 ξ = initial
+  /-- Actual pathwise decentralized SGD update. -/
+  step : ∀ t ξ, state (t + 1) ξ =
+    decentralizedStep W (η t) (state t ξ) (networkOracleDir O (state t ξ) (noise t ξ))
+  /-- Fresh-sample transition identity for arbitrary integrable test functions. -/
+  transition : ∀ (t : ℕ) (φ : NetworkState m E → ℝ),
+    Integrable (fun ξ => φ (state (t + 1) ξ)) →
+    Integrable (fun ξ =>
+      ∫ ω, φ (decentralizedStep W (η t) (state t ξ) (networkOracleDir O (state t ξ) ω))) →
+    (∫ ξ, φ (state (t + 1) ξ)) =
+      ∫ ξ, ∫ ω, φ (decentralizedStep W (η t) (state t ξ) (networkOracleDir O (state t ξ) ω))
+
+variable {Ξ : Type*} [MeasureSpace Ξ] [IsProbabilityMeasure (volume : Measure Ξ)]
+
+/-- Expected one-step consensus recurrence along a `DSGDProcess`. -/
+theorem dsgd_consensus_expected_step {W : Matrix (Fin m) (Fin m) ℝ} {ρ L σ ζ : ℝ}
+    {η : ℕ → ℝ} (hW : DoublyStochastic W) (H : HasConsensusContraction (E := E) W ρ)
+    (P : FiniteSumProblem (E := E) m)
+    (hcomp : ∀ i, HasLipschitzGradient (P.component i) (P.gradient i) L)
+    (hhet : HasDataHeterogeneity P ζ)
+    (O : ∀ i : Fin m, StochasticGradientOracle Ω (P.gradient i) σ)
+    (Q : DSGDProcess W O η Ξ)
+    (hsmall : ∀ t, 6 * L ^ 2 * (η t) ^ 2 ≤ (1 - ρ) ^ 2)
+    (hcons : ∀ t, Integrable (fun ξ => networkConsensusError (Q.state t ξ)))
+    (hckernel : ∀ t, Integrable (fun ξ =>
+      ∫ ω, networkConsensusError
+        (decentralizedStep W (η t) (Q.state t ξ) (networkOracleDir O (Q.state t ξ) ω))))
+    (t : ℕ) :
+    (∫ ξ, networkConsensusError (Q.state (t + 1) ξ)) ≤
+      (1 - (1 - ρ) / 2) * (∫ ξ, networkConsensusError (Q.state t ξ)) +
+        3 * (η t) ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ) := by
+  have hi := integral_mono (hckernel t)
+    (((hcons t).const_mul (1 - (1 - ρ) / 2)).add (integrable_const _))
+    (fun ξ => by
+      simp only [Pi.add_apply]
+      exact dsgd_consensus_one_step hW H P hcomp hhet O (hsmall t) (Q.state t ξ))
+  simp only [Pi.add_apply] at hi
+  rw [integral_add ((hcons t).const_mul _) (integrable_const _),
+    integral_const_mul, integral_const, probReal_univ, one_smul] at hi
+  rw [Q.transition t networkConsensusError (hcons (t + 1)) (hckernel t)]
+  exact hi
+
+/-- Mean per-node consensus error bound for constant-step decentralized SGD, exposing
+initial disagreement, spectral contraction `ρ`, step size `η`, sampling variance `σ²`,
+and data heterogeneity `ζ²` under `6 * L² * η² ≤ (1 - ρ)²`. -/
+theorem dsgd_consensus_error_bound {W : Matrix (Fin m) (Fin m) ℝ} {ρ L σ ζ η : ℝ}
+    (hW : DoublyStochastic W) (H : HasConsensusContraction (E := E) W ρ)
+    (P : FiniteSumProblem (E := E) m)
+    (hcomp : ∀ i, HasLipschitzGradient (P.component i) (P.gradient i) L)
+    (hhet : HasDataHeterogeneity P ζ)
+    (O : ∀ i : Fin m, StochasticGradientOracle Ω (P.gradient i) σ)
+    (Q : DSGDProcess W O (fun _ => η) Ξ)
+    (hsmall : 6 * L ^ 2 * η ^ 2 ≤ (1 - ρ) ^ 2)
+    (hnode : ∀ t i, Integrable (fun ξ => ‖Q.state t ξ i - networkMean (Q.state t ξ)‖ ^ 2))
+    (hckernel : ∀ t, Integrable (fun ξ =>
+      ∫ ω, networkConsensusError
+        (decentralizedStep W η (Q.state t ξ) (networkOracleDir O (Q.state t ξ) ω))))
+    (t : ℕ) :
+    finiteMean (fun i => ∫ ξ, ‖Q.state t ξ i - networkMean (Q.state t ξ)‖ ^ 2) ≤
+      (1 - (1 - ρ) / 2) ^ t * networkConsensusError Q.initial +
+        6 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ) ^ 2 := by
+  have hp : 0 < 1 - ρ := sub_pos.mpr H.lt_one
+  have hc : 0 < (1 - ρ) / 2 := by linarith
+  have hc1 : (1 - ρ) / 2 ≤ 1 := by linarith [H.nonneg]
+  have hb : 0 ≤ 3 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ) := by positivity
+  have hcons (k : ℕ) : Integrable (fun ξ => networkConsensusError (Q.state k ξ)) := by
+    simp only [networkConsensusError, finiteMean, smul_eq_mul]
+    exact (integrable_finsetSum Finset.univ (fun i _ => hnode k i)).const_mul _
+  have hrec (k : ℕ) :=
+    dsgd_consensus_expected_step hW H P hcomp hhet O Q (fun _ => hsmall) hcons hckernel k
+  have hgeom := geom_series_bound
+    (a := fun k => ∫ ξ, networkConsensusError (Q.state k ξ)) hc hc1 hb hrec t
+  have hinit : (∫ ξ, networkConsensusError (Q.state 0 ξ)) = networkConsensusError Q.initial := by
+    simp [Q.initial_eq]
+  have hdiv : 3 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ) / ((1 - ρ) / 2) =
+      6 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ) ^ 2 := by
+    field_simp; ring
+  rw [hinit, hdiv] at hgeom
+  rw [finiteMean_integral_eq _ (hnode t)]
+  exact hgeom
+
+/-- Accumulated expected consensus error across a finite horizon `T`. -/
+theorem dsgd_consensus_sum_bound {W : Matrix (Fin m) (Fin m) ℝ} {ρ L σ ζ η : ℝ}
+    (hW : DoublyStochastic W) (H : HasConsensusContraction (E := E) W ρ)
+    (P : FiniteSumProblem (E := E) m)
+    (hcomp : ∀ i, HasLipschitzGradient (P.component i) (P.gradient i) L)
+    (hhet : HasDataHeterogeneity P ζ)
+    (O : ∀ i : Fin m, StochasticGradientOracle Ω (P.gradient i) σ)
+    (Q : DSGDProcess W O (fun _ => η) Ξ)
+    (hsmall : 6 * L ^ 2 * η ^ 2 ≤ (1 - ρ) ^ 2)
+    (hcons : ∀ t, Integrable (fun ξ => networkConsensusError (Q.state t ξ)))
+    (hckernel : ∀ t, Integrable (fun ξ =>
+      ∫ ω, networkConsensusError
+        (decentralizedStep W η (Q.state t ξ) (networkOracleDir O (Q.state t ξ) ω))))
+    (T : ℕ) :
+    (∑ t ∈ Finset.range T, ∫ ξ, networkConsensusError (Q.state t ξ)) ≤
+      2 * networkConsensusError Q.initial / (1 - ρ) +
+        T * (6 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ) ^ 2) := by
+  have hp : 0 < 1 - ρ := sub_pos.mpr H.lt_one
+  have hrec (t : ℕ) :=
+    dsgd_consensus_expected_step hW H P hcomp hhet O Q (fun _ => hsmall) hcons hckernel t
+  have ht (N : ℕ) :
+      ((1 - ρ) / 2) * (∑ t ∈ Finset.range N, ∫ ξ, networkConsensusError (Q.state t ξ)) ≤
+        (∫ ξ, networkConsensusError (Q.state 0 ξ)) -
+          (∫ ξ, networkConsensusError (Q.state N ξ)) +
+          N * (3 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ)) := by
+    induction N with
+    | zero => simp
+    | succ N ih =>
+      rw [Finset.sum_range_succ, Nat.cast_add, Nat.cast_one]
+      nlinarith [hrec N]
+  have hT := ht T
+  have hinit : (∫ ξ, networkConsensusError (Q.state 0 ξ)) = networkConsensusError Q.initial := by
+    simp [Q.initial_eq]
+  have hnonneg : 0 ≤ ∫ ξ, networkConsensusError (Q.state T ξ) :=
+    integral_nonneg fun ξ => networkConsensusError_nonneg _
+  rw [hinit] at hT
+  have hmul := mul_le_mul_of_nonneg_left (by linarith : ((1 - ρ) / 2) *
+      (∑ t ∈ Finset.range T, ∫ ξ, networkConsensusError (Q.state t ξ)) ≤
+      networkConsensusError Q.initial + T * (3 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ)))
+    (div_nonneg (by norm_num : (0 : ℝ) ≤ 2) hp.le)
+  have hleft : 2 / (1 - ρ) * (((1 - ρ) / 2) *
+      (∑ t ∈ Finset.range T, ∫ ξ, networkConsensusError (Q.state t ξ))) =
+      ∑ t ∈ Finset.range T, ∫ ξ, networkConsensusError (Q.state t ξ) := by
+    field_simp
+  have hright : 2 / (1 - ρ) *
+      (networkConsensusError Q.initial + T * (3 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ))) =
+      2 * networkConsensusError Q.initial / (1 - ρ) +
+        T * (6 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ) ^ 2) := by
+    field_simp; ring
+  rw [hleft, hright] at hmul
+  exact hmul
+
+/-- Expected one-step average-objective descent along a `DSGDProcess`. -/
+theorem dsgd_objective_expected_step {W : Matrix (Fin m) (Fin m) ℝ} {L σ : ℝ} {η : ℕ → ℝ}
+    (hW : DoublyStochastic W) (P : FiniteSumProblem (E := E) m)
+    (hcomp : ∀ i, HasLipschitzGradient (P.component i) (P.gradient i) L)
+    (hL : 0 < L) (hη : ∀ t, 0 ≤ η t) (hηL : ∀ t, η t ≤ 1 / L)
+    (O : ∀ i : Fin m, StochasticGradientOracle Ω (P.gradient i) σ)
+    (Q : DSGDProcess W O η Ξ)
+    (hobj : ∀ t, Integrable (fun ξ => P.F (networkMean (Q.state t ξ))))
+    (hgrad : ∀ t, Integrable (fun ξ => ‖P.gradF (networkMean (Q.state t ξ))‖ ^ 2))
+    (hcons : ∀ t, Integrable (fun ξ => networkConsensusError (Q.state t ξ)))
+    (hokernel : ∀ t, Integrable (fun ξ =>
+      ∫ ω, P.F (networkMean
+        (decentralizedStep W (η t) (Q.state t ξ) (networkOracleDir O (Q.state t ξ) ω)))))
+    (t : ℕ) :
+    (∫ ξ, P.F (networkMean (Q.state (t + 1) ξ))) ≤
+      (∫ ξ, P.F (networkMean (Q.state t ξ))) -
+        (η t / 2) * (∫ ξ, ‖P.gradF (networkMean (Q.state t ξ))‖ ^ 2) +
+        (η t * L ^ 2 / 2) * (∫ ξ, networkConsensusError (Q.state t ξ)) +
+        (L * (η t) ^ 2 / 2) * σ ^ 2 := by
+  have ha : Integrable (fun ξ =>
+      P.F (networkMean (Q.state t ξ)) - (η t / 2) * ‖P.gradF (networkMean (Q.state t ξ))‖ ^ 2) :=
+    (hobj t).sub ((hgrad t).const_mul (η t / 2))
+  have hb : Integrable (fun ξ => (η t * L ^ 2 / 2) * networkConsensusError (Q.state t ξ)) :=
+    (hcons t).const_mul _
+  have hab : Integrable (fun ξ =>
+      (P.F (networkMean (Q.state t ξ)) - (η t / 2) * ‖P.gradF (networkMean (Q.state t ξ))‖ ^ 2) +
+        (η t * L ^ 2 / 2) * networkConsensusError (Q.state t ξ)) := ha.add hb
+  have hc : Integrable (fun _ξ : Ξ => (L * (η t) ^ 2 / 2) * σ ^ 2) := integrable_const _
+  have hi := integral_mono (hokernel t) (hab.add hc) (fun ξ => by
+    simp only [Pi.add_apply]
+    exact dsgd_objective_one_step hW P hcomp hL (hη t) (hηL t) O (Q.state t ξ))
+  simp only [Pi.add_apply] at hi
+  rw [integral_add hab hc, integral_add ha hb,
+    integral_sub (hobj t) ((hgrad t).const_mul _),
+    integral_const_mul, integral_const_mul, integral_const, probReal_univ, one_smul] at hi
+  rw [Q.transition t (fun X => P.F (networkMean X)) (hobj (t + 1)) (hokernel t)]
+  exact hi
+
+/-- Smooth nonconvex stationarity rate for constant-step decentralized SGD, combining
+average-iterate descent with coupled consensus error control. Exposes initial objective gap,
+sampling variance `σ²`, initial network disagreement, and data heterogeneity `ζ²`.
+This theorem does not assume cross-node noise independence and therefore does not claim the
+`1 / m` linear-speedup factor of Lian et al. -/
+theorem dsgd_smooth_convergence {W : Matrix (Fin m) (Fin m) ℝ} {ρ L σ ζ η f_star : ℝ}
+    (hW : DoublyStochastic W) (H : HasConsensusContraction (E := E) W ρ)
+    (P : FiniteSumProblem (E := E) m)
+    (hcomp : ∀ i, HasLipschitzGradient (P.component i) (P.gradient i) L)
+    (hhet : HasDataHeterogeneity P ζ)
+    (hL : 0 < L) (hη : 0 < η) (hηL : η ≤ 1 / L)
+    (hsmall : 6 * L ^ 2 * η ^ 2 ≤ (1 - ρ) ^ 2)
+    (hlower : ∀ x, f_star ≤ P.F x)
+    (O : ∀ i : Fin m, StochasticGradientOracle Ω (P.gradient i) σ)
+    (Q : DSGDProcess W O (fun _ => η) Ξ)
+    (hobj : ∀ t, Integrable (fun ξ => P.F (networkMean (Q.state t ξ))))
+    (hgrad : ∀ t, Integrable (fun ξ => ‖P.gradF (networkMean (Q.state t ξ))‖ ^ 2))
+    (hcons : ∀ t, Integrable (fun ξ => networkConsensusError (Q.state t ξ)))
+    (hckernel : ∀ t, Integrable (fun ξ =>
+      ∫ ω, networkConsensusError
+        (decentralizedStep W η (Q.state t ξ) (networkOracleDir O (Q.state t ξ) ω))))
+    (hokernel : ∀ t, Integrable (fun ξ =>
+      ∫ ω, P.F (networkMean
+        (decentralizedStep W η (Q.state t ξ) (networkOracleDir O (Q.state t ξ) ω)))))
+    {T : ℕ} (hT : 0 < T) :
+    (∑ t ∈ Finset.range T, ∫ ξ, ‖P.gradF (networkMean (Q.state t ξ))‖ ^ 2) / T ≤
+      2 * (P.F (networkMean Q.initial) - f_star) / (η * T) +
+        L * η * σ ^ 2 +
+        2 * L ^ 2 * networkConsensusError Q.initial / ((1 - ρ) * T) +
+        6 * L ^ 2 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ) ^ 2 := by
+  have hp : 0 < 1 - ρ := sub_pos.mpr H.lt_one
+  have hTp : 0 < (T : ℝ) := Nat.cast_pos.mpr hT
+  have hstep (t : ℕ) :=
+    dsgd_objective_expected_step hW P hcomp hL (fun _ => hη.le) (fun _ => hηL)
+      O Q hobj hgrad hcons hokernel t
+  have htel (N : ℕ) :
+      (η / 2) * (∑ t ∈ Finset.range N, ∫ ξ, ‖P.gradF (networkMean (Q.state t ξ))‖ ^ 2) ≤
+        (∫ ξ, P.F (networkMean (Q.state 0 ξ))) - (∫ ξ, P.F (networkMean (Q.state N ξ))) +
+          (η * L ^ 2 / 2) * (∑ t ∈ Finset.range N, ∫ ξ, networkConsensusError (Q.state t ξ)) +
+          N * ((L * η ^ 2 / 2) * σ ^ 2) := by
+    induction N with
+    | zero => simp
+    | succ N ih =>
+      rw [Finset.sum_range_succ, Finset.sum_range_succ, Nat.cast_add, Nat.cast_one]
+      nlinarith [hstep N]
+  have hTtel := htel T
+  have hinit : (∫ ξ, P.F (networkMean (Q.state 0 ξ))) = P.F (networkMean Q.initial) := by
+    simp [Q.initial_eq]
+  have hlow := integral_mono (integrable_const f_star) (hobj T)
+    (fun ξ => hlower (networkMean (Q.state T ξ)))
+  simp only [integral_const, probReal_univ, one_smul] at hlow
+  rw [hinit] at hTtel
+  have hcsum := dsgd_consensus_sum_bound hW H P hcomp hhet O Q hsmall hcons hckernel T
+  have hcsum' := mul_le_mul_of_nonneg_left hcsum (by positivity : 0 ≤ η * L ^ 2 / 2)
+  have hcomb :
+      (η / 2) * (∑ t ∈ Finset.range T, ∫ ξ, ‖P.gradF (networkMean (Q.state t ξ))‖ ^ 2) ≤
+        (P.F (networkMean Q.initial) - f_star) +
+          (η * L ^ 2 / 2) *
+            (2 * networkConsensusError Q.initial / (1 - ρ) +
+              T * (6 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ) ^ 2)) +
+          T * ((L * η ^ 2 / 2) * σ ^ 2) := by
+    linarith
+  apply (div_le_iff₀ hTp).mpr
+  apply (mul_le_mul_iff_right₀ (by positivity : 0 < η / 2)).mp
+  have hrhs :
+      (η / 2) * ((2 * (P.F (networkMean Q.initial) - f_star) / (η * T) +
+        L * η * σ ^ 2 +
+        2 * L ^ 2 * networkConsensusError Q.initial / ((1 - ρ) * T) +
+        6 * L ^ 2 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ) ^ 2) * T) =
+      (P.F (networkMean Q.initial) - f_star) +
+        (η * L ^ 2 / 2) *
+          (2 * networkConsensusError Q.initial / (1 - ρ) +
+            T * (6 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ) ^ 2)) +
+        T * ((L * η ^ 2 / 2) * σ ^ 2) := by
+    field_simp
+    ring
+  rw [hrhs]
+  exact hcomb
+
+section LinearSpeedup
+
+variable [MeasurableSpace E] [BorelSpace E]
+
+/-- Under cross-node independence (`iIndepFun`), averaging the `m` stochastic node gradients
+reduces sampling variance by `1 / m`:
+`E[F(X̄⁺)] ≤ F(X̄) - (η / 2) ‖∇F(X̄)‖² + (η L² / 2) C(X) + (L η² / 2) (σ² / m)`. -/
+theorem dsgd_independent_objective_one_step {W : Matrix (Fin m) (Fin m) ℝ} {L σ η : ℝ}
+    (hW : DoublyStochastic W) (P : FiniteSumProblem (E := E) m)
+    (hcomp : ∀ i, HasLipschitzGradient (P.component i) (P.gradient i) L)
+    (hL : 0 < L) (hη : 0 ≤ η) (hηL : η ≤ 1 / L)
+    (O : ∀ i : Fin m, StochasticGradientOracle Ω (P.gradient i) σ)
+    (X : NetworkState m E)
+    (hind : ProbabilityTheory.iIndepFun (fun i ω => (O i).G (X i) ω) volume) :
+    (∫ ω, P.F (networkMean (decentralizedStep W η X (networkOracleDir O X ω)))) ≤
+      P.F (networkMean X) - (η / 2) * ‖P.gradF (networkMean X)‖ ^ 2 +
+        (η * L ^ 2 / 2) * networkConsensusError X + (L * η ^ 2 / 2) * (σ ^ 2 / m) := by
+  have hm := P.positive
+  have hF := finite_sum_smooth P hcomp
+  let xbar := networkMean X
+  let gbar := finiteMean (fun i => P.gradient i (X i))
+  let Gbar : Ω → E := fun ω => networkMean (networkOracleDir O X ω)
+  have hGbar_int : Integrable Gbar := networkOracleDir_mean_integrable O X
+  have hGbar_sq : Integrable (fun ω => ‖Gbar ω‖ ^ 2) := networkOracleDir_mean_sq_integrable O X
+  have hGbar_mean : (∫ ω, Gbar ω) = gbar := by
+    change (∫ ω, finiteMean (fun i => (O i).G (X i) ω)) = _
+    rw [networkMean_integral_eq _ (fun i => (O i).integrable (X i))]
+    congr 1; funext i; exact (O i).unbiased (X i)
+  have hGbar_second : (∫ ω, ‖Gbar ω‖ ^ 2) = (∫ ω, ‖Gbar ω - gbar‖ ^ 2) + ‖gbar‖ ^ 2 := by
+    have hi : Integrable (fun ω => inner ℝ gbar (Gbar ω)) := hGbar_int.const_inner gbar
+    have ht : Integrable (fun ω => 2 * inner ℝ gbar (Gbar ω)) := hi.const_mul 2
+    have hs : Integrable (fun ω => ‖Gbar ω‖ ^ 2 - 2 * inner ℝ gbar (Gbar ω)) := hGbar_sq.sub ht
+    have hv : (∫ ω, ‖Gbar ω - gbar‖ ^ 2) = (∫ ω, ‖Gbar ω‖ ^ 2) - ‖gbar‖ ^ 2 := by
+      simp_rw [norm_sub_sq_real, real_inner_comm gbar]
+      rw [integral_add hs (integrable_const _), integral_sub hGbar_sq ht,
+        integral_const_mul, integral_inner hGbar_int, hGbar_mean]
+      simp; ring
+    linarith
+  have hGbar_var : (∫ ω, ‖Gbar ω - gbar‖ ^ 2) ≤ σ ^ 2 / m := by
+    let Z : Fin m → Ω → E := fun i ω => (O i).G (X i) ω - P.gradient i (X i)
+    have hZ_int (i : Fin m) : Integrable (Z i) := (O i).integrable (X i) |>.sub (integrable_const _)
+    have hZ_sq (i : Fin m) : Integrable (fun ω => ‖Z i ω‖ ^ 2) := (O i).variance_integrable (X i)
+    have hZ_mean (i : Fin m) : (∫ ω, Z i ω) = 0 := by
+      simp only [Z, integral_sub ((O i).integrable (X i)) (integrable_const _),
+        (O i).unbiased, integral_const, probReal_univ, one_smul, sub_self]
+    have hZ_ind : ProbabilityTheory.iIndepFun Z volume :=
+      hind.comp (fun i y => y - P.gradient i (X i)) (fun i => measurable_id.sub_const _)
+    have hsum := independent_sum_second_moment Z hZ_ind hZ_int hZ_sq hZ_mean
+    have hbound : (∫ ω, ‖∑ i, Z i ω‖ ^ 2) ≤ (m : ℝ) * σ ^ 2 := by
+      rw [hsum]
+      calc
+        _ ≤ ∑ _i : Fin m, σ ^ 2 := Finset.sum_le_sum fun i _ => (O i).variance_bound (X i)
+        _ = (m : ℝ) * σ ^ 2 := by simp
+    have hcenter (ω : Ω) : Gbar ω - gbar = (m : ℝ)⁻¹ • ∑ i, Z i ω := by
+      simp only [Gbar, gbar, Z, networkMean, networkOracleDir, PiLp.toLp_apply, finiteMean,
+        Finset.sum_sub_distrib, smul_sub]
+    simp_rw [hcenter, norm_smul, Real.norm_eq_abs, mul_pow, sq_abs]
+    rw [integral_const_mul]
+    have hm0 : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hm.ne'
+    calc
+      (m : ℝ)⁻¹ ^ 2 * (∫ ω, ‖∑ i, Z i ω‖ ^ 2) ≤ (m : ℝ)⁻¹ ^ 2 * ((m : ℝ) * σ ^ 2) :=
+        mul_le_mul_of_nonneg_left hbound (sq_nonneg _)
+      _ = σ ^ 2 / m := by field_simp
+  have hstep_eq (ω : Ω) :
+      networkMean (decentralizedStep W η X (networkOracleDir O X ω)) = xbar - η • Gbar ω := by
+    rw [decentralizedStep, networkMean_sub, networkMean_mix hW, networkMean_smul]
+  simp_rw [hstep_eq]
+  have hy_mem : MemLp (fun ω => xbar - η • Gbar ω) 2 volume :=
+    (memLp_const xbar).sub ((networkOracleDir_mean_memLp O X).const_smul η)
+  have hobj_int : Integrable (fun ω => P.F (xbar - η • Gbar ω)) :=
+    smooth_objective_integrable hF _ (hy_mem.integrable (by norm_num))
+      ((memLp_two_iff_integrable_sq_norm hy_mem.aestronglyMeasurable).mp hy_mem)
+  have ha : Integrable (fun ω => P.F xbar - η * inner ℝ (P.gradF xbar) (Gbar ω)) :=
+    (integrable_const _).sub ((hGbar_int.const_inner (P.gradF xbar)).const_mul η)
+  have hb : Integrable (fun ω => (L * η ^ 2 / 2) * ‖Gbar ω‖ ^ 2) := hGbar_sq.const_mul _
+  have hi := integral_mono hobj_int (ha.add hb)
+    (fun ω => direction_step_upper_bound hF xbar (Gbar ω) η)
+  simp only [Pi.add_apply] at hi
+  rw [integral_add ha hb, integral_sub (integrable_const _)
+    ((hGbar_int.const_inner (P.gradF xbar)).const_mul η),
+    integral_const_mul, integral_const_mul, integral_inner hGbar_int, hGbar_mean,
+    integral_const, probReal_univ, one_smul] at hi
+  have hpol : inner ℝ (P.gradF xbar) gbar =
+      (‖P.gradF xbar‖ ^ 2 + ‖gbar‖ ^ 2 - ‖P.gradF xbar - gbar‖ ^ 2) / 2 := by
+    have hns := norm_sub_sq_real (P.gradF xbar) gbar
+    linarith
+  have hbias : ‖P.gradF xbar - gbar‖ ^ 2 ≤ L ^ 2 * networkConsensusError X := by
+    have heq : P.gradF xbar - gbar =
+        finiteMean (fun i => P.gradient i xbar - P.gradient i (X i)) := by
+      simp only [FiniteSumProblem.gradF, gbar, finiteMean_sub]
+    rw [heq]
+    calc
+      _ ≤ finiteMean (fun i => ‖P.gradient i xbar - P.gradient i (X i)‖ ^ 2) :=
+        norm_finiteMean_sq_le hm _
+      _ ≤ finiteMean (fun i => L ^ 2 * ‖X i - xbar‖ ^ 2) := finiteMean_mono fun i => by
+        have hl := (hcomp i).2.2 xbar (X i)
+        rw [norm_sub_rev xbar (X i)] at hl
+        have hs := (sq_le_sq₀ (norm_nonneg _) (mul_nonneg hL.le (norm_nonneg _))).mpr hl
+        simpa only [mul_pow] using hs
+      _ = L ^ 2 * networkConsensusError X := finiteMean_mul _ _
+  have hLη : L * η ≤ 1 := by
+    have hh := (le_div_iff₀ hL).mp hηL
+    nlinarith
+  have hdrop : 0 ≤ (η / 2) * (1 - L * η) * ‖gbar‖ ^ 2 := by
+    nlinarith [mul_nonneg hη (sub_nonneg.mpr hLη), sq_nonneg ‖gbar‖]
+  have hvar' := mul_le_mul_of_nonneg_left hGbar_var (by positivity : 0 ≤ L * η ^ 2 / 2)
+  have hbias' := mul_le_mul_of_nonneg_left hbias (by positivity : 0 ≤ η / 2)
+  rw [hpol, hGbar_second] at hi
+  change (∫ ω, P.F (xbar - η • Gbar ω)) ≤
+    P.F xbar - (η / 2) * ‖P.gradF xbar‖ ^ 2 +
+      (η * L ^ 2 / 2) * networkConsensusError X + (L * η ^ 2 / 2) * (σ ^ 2 / m)
+  nlinarith
+
+/-- Linear-speedup stationarity rate for decentralized SGD with independent node noise:
+the dominant sampling-variance term improves by `1 / m` (`L * η * σ² / m`). -/
+theorem dsgd_smooth_convergence_linear_speedup {W : Matrix (Fin m) (Fin m) ℝ}
+    {ρ L σ ζ η f_star : ℝ}
+    (hW : DoublyStochastic W) (H : HasConsensusContraction (E := E) W ρ)
+    (P : FiniteSumProblem (E := E) m)
+    (hcomp : ∀ i, HasLipschitzGradient (P.component i) (P.gradient i) L)
+    (hhet : HasDataHeterogeneity P ζ)
+    (hL : 0 < L) (hη : 0 < η) (hηL : η ≤ 1 / L)
+    (hsmall : 6 * L ^ 2 * η ^ 2 ≤ (1 - ρ) ^ 2)
+    (hlower : ∀ x, f_star ≤ P.F x)
+    (O : ∀ i : Fin m, StochasticGradientOracle Ω (P.gradient i) σ)
+    (hind : ∀ X : NetworkState m E,
+      ProbabilityTheory.iIndepFun (fun i ω => (O i).G (X i) ω) volume)
+    (Q : DSGDProcess W O (fun _ => η) Ξ)
+    (hobj : ∀ t, Integrable (fun ξ => P.F (networkMean (Q.state t ξ))))
+    (hgrad : ∀ t, Integrable (fun ξ => ‖P.gradF (networkMean (Q.state t ξ))‖ ^ 2))
+    (hcons : ∀ t, Integrable (fun ξ => networkConsensusError (Q.state t ξ)))
+    (hckernel : ∀ t, Integrable (fun ξ =>
+      ∫ ω, networkConsensusError
+        (decentralizedStep W η (Q.state t ξ) (networkOracleDir O (Q.state t ξ) ω))))
+    (hokernel : ∀ t, Integrable (fun ξ =>
+      ∫ ω, P.F (networkMean
+        (decentralizedStep W η (Q.state t ξ) (networkOracleDir O (Q.state t ξ) ω)))))
+    {T : ℕ} (hT : 0 < T) :
+    (∑ t ∈ Finset.range T, ∫ ξ, ‖P.gradF (networkMean (Q.state t ξ))‖ ^ 2) / T ≤
+      2 * (P.F (networkMean Q.initial) - f_star) / (η * T) +
+        L * η * σ ^ 2 / m +
+        2 * L ^ 2 * networkConsensusError Q.initial / ((1 - ρ) * T) +
+        6 * L ^ 2 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ) ^ 2 := by
+  have hp : 0 < 1 - ρ := sub_pos.mpr H.lt_one
+  have hTp : 0 < (T : ℝ) := Nat.cast_pos.mpr hT
+  have hstep (t : ℕ) :
+      (∫ ξ, P.F (networkMean (Q.state (t + 1) ξ))) ≤
+        (∫ ξ, P.F (networkMean (Q.state t ξ))) -
+          (η / 2) * (∫ ξ, ‖P.gradF (networkMean (Q.state t ξ))‖ ^ 2) +
+          (η * L ^ 2 / 2) * (∫ ξ, networkConsensusError (Q.state t ξ)) +
+          (L * η ^ 2 / 2) * (σ ^ 2 / m) := by
+    have ha : Integrable (fun ξ =>
+        P.F (networkMean (Q.state t ξ)) - (η / 2) * ‖P.gradF (networkMean (Q.state t ξ))‖ ^ 2) :=
+      (hobj t).sub ((hgrad t).const_mul (η / 2))
+    have hb : Integrable (fun ξ => (η * L ^ 2 / 2) * networkConsensusError (Q.state t ξ)) :=
+      (hcons t).const_mul _
+    have hab : Integrable (fun ξ =>
+        (P.F (networkMean (Q.state t ξ)) - (η / 2) * ‖P.gradF (networkMean (Q.state t ξ))‖ ^ 2) +
+          (η * L ^ 2 / 2) * networkConsensusError (Q.state t ξ)) := ha.add hb
+    have hc : Integrable (fun _ξ : Ξ => (L * η ^ 2 / 2) * (σ ^ 2 / m)) := integrable_const _
+    have hi := integral_mono (hokernel t) (hab.add hc) (fun ξ => by
+      simp only [Pi.add_apply]
+      exact dsgd_independent_objective_one_step hW P hcomp hL hη.le hηL O
+        (Q.state t ξ) (hind (Q.state t ξ)))
+    simp only [Pi.add_apply] at hi
+    rw [integral_add hab hc, integral_add ha hb,
+      integral_sub (hobj t) ((hgrad t).const_mul _),
+      integral_const_mul, integral_const_mul, integral_const, probReal_univ, one_smul] at hi
+    rw [Q.transition t (fun X => P.F (networkMean X)) (hobj (t + 1)) (hokernel t)]
+    exact hi
+  have htel (N : ℕ) :
+      (η / 2) * (∑ t ∈ Finset.range N, ∫ ξ, ‖P.gradF (networkMean (Q.state t ξ))‖ ^ 2) ≤
+        (∫ ξ, P.F (networkMean (Q.state 0 ξ))) - (∫ ξ, P.F (networkMean (Q.state N ξ))) +
+          (η * L ^ 2 / 2) * (∑ t ∈ Finset.range N, ∫ ξ, networkConsensusError (Q.state t ξ)) +
+          N * ((L * η ^ 2 / 2) * (σ ^ 2 / m)) := by
+    induction N with
+    | zero => simp
+    | succ N ih =>
+      rw [Finset.sum_range_succ, Finset.sum_range_succ, Nat.cast_add, Nat.cast_one]
+      nlinarith [hstep N]
+  have hTtel := htel T
+  have hinit : (∫ ξ, P.F (networkMean (Q.state 0 ξ))) = P.F (networkMean Q.initial) := by
+    simp [Q.initial_eq]
+  have hlow := integral_mono (integrable_const f_star) (hobj T)
+    (fun ξ => hlower (networkMean (Q.state T ξ)))
+  simp only [integral_const, probReal_univ, one_smul] at hlow
+  rw [hinit] at hTtel
+  have hcsum := dsgd_consensus_sum_bound hW H P hcomp hhet O Q hsmall hcons hckernel T
+  have hcsum' := mul_le_mul_of_nonneg_left hcsum (by positivity : 0 ≤ η * L ^ 2 / 2)
+  have hcomb :
+      (η / 2) * (∑ t ∈ Finset.range T, ∫ ξ, ‖P.gradF (networkMean (Q.state t ξ))‖ ^ 2) ≤
+        (P.F (networkMean Q.initial) - f_star) +
+          (η * L ^ 2 / 2) *
+            (2 * networkConsensusError Q.initial / (1 - ρ) +
+              T * (6 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ) ^ 2)) +
+          T * ((L * η ^ 2 / 2) * (σ ^ 2 / m)) := by
+    linarith
+  have hm0 : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr P.positive.ne'
+  apply (div_le_iff₀ hTp).mpr
+  apply (mul_le_mul_iff_right₀ (by positivity : 0 < η / 2)).mp
+  have hrhs :
+      (η / 2) * ((2 * (P.F (networkMean Q.initial) - f_star) / (η * T) +
+        L * η * σ ^ 2 / m +
+        2 * L ^ 2 * networkConsensusError Q.initial / ((1 - ρ) * T) +
+        6 * L ^ 2 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ) ^ 2) * T) =
+      (P.F (networkMean Q.initial) - f_star) +
+        (η * L ^ 2 / 2) *
+          (2 * networkConsensusError Q.initial / (1 - ρ) +
+            T * (6 * η ^ 2 * (σ ^ 2 + ζ ^ 2) / (1 - ρ) ^ 2)) +
+        T * ((L * η ^ 2 / 2) * (σ ^ 2 / m)) := by
+    field_simp
+    ring
+  rw [hrhs]
+  exact hcomb
+
+end LinearSpeedup
+
+end StochasticDSGD
 end OptLean4

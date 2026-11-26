@@ -336,4 +336,88 @@ theorem cubic_newton_gradient_descent {f : E → ℝ} {grad : E → E}
     simpa [div_eq_mul_inv, mul_comm] using hh
   linarith
 
+/-- Global `O(T^(-2/3))` stationarity rate for cubic-regularized Newton on a lower-bounded
+objective: telescoping `cubic_newton_gradient_descent` over `T > 0` steps bounds the minimum
+`‖grad (X (k + 1))‖^(3/2)` by `6 * √(L / 2) * (f (X 0) - f_star) / T`. -/
+theorem cubic_newton_global_rate {f : E → ℝ} {grad : E → E}
+    {hess : E → (E →L[ℝ] E)} {L f_star : ℝ}
+    (h : SecondDerivativeInfo f grad hess) (hL : HasLipschitzHessian hess L) (hLp : 0 < L)
+    (hlower : ∀ x, f_star ≤ f x)
+    (X S : ℕ → E) (hstep : ∀ k, X (k + 1) = X k + S k)
+    (hcubic : ∀ k, IsCubicStep (grad (X k)) (hess (X k)) L (S k))
+    {T : ℕ} (hT : 0 < T) :
+    (Finset.range T).inf' (Finset.nonempty_range_iff.mpr hT.ne')
+        (fun k => ‖grad (X (k + 1))‖ ^ (3 / 2 : ℝ)) ≤
+      6 * Real.sqrt (L / 2) * (f (X 0) - f_star) / T := by
+  have hp : 0 < 6 * Real.sqrt (L / 2) := by positivity
+  have hTp : (0 : ℝ) < T := Nat.cast_pos.mpr hT
+  have htel (N : ℕ) :
+      (1 / (6 * Real.sqrt (L / 2))) *
+          (∑ k ∈ Finset.range N, ‖grad (X (k + 1))‖ ^ (3 / 2 : ℝ)) ≤
+        f (X 0) - f (X N) := by
+    induction N with
+    | zero => simp
+    | succ N ih =>
+      rw [Finset.sum_range_succ, mul_add]
+      have hd := cubic_newton_gradient_descent h hL hLp (X N) (S N) (hcubic N)
+      rw [← hstep N] at hd
+      linarith
+  have hmin : (T : ℝ) * (Finset.range T).inf' (Finset.nonempty_range_iff.mpr hT.ne')
+        (fun k => ‖grad (X (k + 1))‖ ^ (3 / 2 : ℝ)) ≤
+      ∑ k ∈ Finset.range T, ‖grad (X (k + 1))‖ ^ (3 / 2 : ℝ) := by
+    calc
+      (T : ℝ) * (Finset.range T).inf' (Finset.nonempty_range_iff.mpr hT.ne')
+            (fun k => ‖grad (X (k + 1))‖ ^ (3 / 2 : ℝ)) =
+          ∑ _k ∈ Finset.range T, (Finset.range T).inf' (Finset.nonempty_range_iff.mpr hT.ne')
+            (fun k => ‖grad (X (k + 1))‖ ^ (3 / 2 : ℝ)) := by simp
+      _ ≤ _ := Finset.sum_le_sum fun k hk => Finset.inf'_le _ hk
+  have hTtel := htel T
+  have hlow := hlower (X T)
+  have hmul := mul_le_mul_of_nonneg_left hmin (one_div_nonneg.mpr hp.le)
+  have hcomb : (1 / (6 * Real.sqrt (L / 2))) * ((T : ℝ) *
+      (Finset.range T).inf' (Finset.nonempty_range_iff.mpr hT.ne')
+        (fun k => ‖grad (X (k + 1))‖ ^ (3 / 2 : ℝ))) ≤ f (X 0) - f_star := by
+    linarith
+  apply (le_div_iff₀ hTp).mpr
+  have hmul2 := mul_le_mul_of_nonneg_left hcomb hp.le
+  have hcancel : (6 * Real.sqrt (L / 2)) * ((1 / (6 * Real.sqrt (L / 2))) *
+      ((T : ℝ) * (Finset.range T).inf' (Finset.nonempty_range_iff.mpr hT.ne')
+        (fun k => ‖grad (X (k + 1))‖ ^ (3 / 2 : ℝ)))) =
+      (Finset.range T).inf' (Finset.nonempty_range_iff.mpr hT.ne')
+        (fun k => ‖grad (X (k + 1))‖ ^ (3 / 2 : ℝ)) * T := by
+    field_simp
+  linarith
+
+/-- Global `O(ε^(-3/2))` first-order iteration complexity for cubic-regularized Newton
+(Nesterov–Polyak): after `T ≥ 6 * √(L / 2) * (f (X 0) - f_star) / ε^(3/2)` iterations,
+at least one iterate `X (k + 1)` (`k < T`) has `‖grad (X (k + 1))‖ ≤ ε`. -/
+theorem cubic_newton_complexity {f : E → ℝ} {grad : E → E}
+    {hess : E → (E →L[ℝ] E)} {L f_star ε : ℝ}
+    (h : SecondDerivativeInfo f grad hess) (hL : HasLipschitzHessian hess L) (hLp : 0 < L)
+    (hε : 0 < ε) (hlower : ∀ x, f_star ≤ f x)
+    (X S : ℕ → E) (hstep : ∀ k, X (k + 1) = X k + S k)
+    (hcubic : ∀ k, IsCubicStep (grad (X k)) (hess (X k)) L (S k))
+    {T : ℕ} (hT : 0 < T)
+    (hbudget : 6 * Real.sqrt (L / 2) * (f (X 0) - f_star) / ε ^ (3 / 2 : ℝ) ≤ T) :
+    ∃ k < T, ‖grad (X (k + 1))‖ ≤ ε := by
+  have hTp : (0 : ℝ) < T := Nat.cast_pos.mpr hT
+  have hεp : 0 < ε ^ (3 / 2 : ℝ) := Real.rpow_pos_of_pos hε _
+  have hrate := cubic_newton_global_rate h hL hLp hlower X S hstep hcubic hT
+  have hle_eps : 6 * Real.sqrt (L / 2) * (f (X 0) - f_star) / T ≤ ε ^ (3 / 2 : ℝ) := by
+    rw [div_le_iff₀ hTp]
+    have h1 := (div_le_iff₀ hεp).mp hbudget
+    linarith
+  have hinf_le : (Finset.range T).inf' (Finset.nonempty_range_iff.mpr hT.ne')
+      (fun k => ‖grad (X (k + 1))‖ ^ (3 / 2 : ℝ)) ≤ ε ^ (3 / 2 : ℝ) :=
+    hrate.trans hle_eps
+  obtain ⟨k, hk_mem, hk_eq⟩ := Finset.exists_mem_eq_inf'
+    (Finset.nonempty_range_iff.mpr hT.ne') (fun k => ‖grad (X (k + 1))‖ ^ (3 / 2 : ℝ))
+  refine ⟨k, Finset.mem_range.mp hk_mem, ?_⟩
+  rw [hk_eq] at hinf_le
+  by_contra hgt
+  push Not at hgt
+  have hpow : ε ^ (3 / 2 : ℝ) < ‖grad (X (k + 1))‖ ^ (3 / 2 : ℝ) :=
+    Real.rpow_lt_rpow hε.le hgt (by norm_num : (0 : ℝ) < 3 / 2)
+  linarith
+
 end OptLean4
