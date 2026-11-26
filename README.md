@@ -62,6 +62,8 @@ does not justify substituting an iterate correlated with its oracle noise.
 | `OptLean4.PrimalDual.ChambollePock` | Exact proximal optimality, primal-first extrapolated updates, block energy telescope and ergodic saddle gap |
 | `OptLean4.SecondOrder.SelfConcordant` | Actual Hessians, local seminorms, Hessian comparison geometry, Taylor integration, damped descent and local Newton decrement convergence |
 | `OptLean4.SecondOrder.CubicNewton` | Indefinite Hessians, cubic Taylor model, global model minimizers, derived stationarity and nonconvex descent |
+| `OptLean4.StochasticApproximation.RobbinsSiegmund` | Predictable localization, full almost-supermartingale theorem with pathwise summable random errors, deterministic corollary |
+| `OptLean4.StochasticApproximation.SA` | Actual Robbins–Monro updates, coercive drift, derived conditional distance recurrence, almost-sure and mean-square root convergence |
 | `OptLean4` | Public entry point importing all modules |
 
 Every public definition and theorem is documented in its source file.
@@ -297,7 +299,7 @@ step choices remain valid under the enlarged bound.
 
 ## Phases 7–11 development
 
-Phases 7–9 are complete. Phases 10–11 are in progress.
+Phases 7–10 are complete. Phase 11 is in progress.
 Fenchel conjugates take values in `ℝ`, so finiteness is an explicit `BddAbove`
 hypothesis. The equality theorem proves both directions of the subgradient
 equivalence. Dual functions likewise use `BddBelow` when bounding their infima.
@@ -361,10 +363,24 @@ The proof integrates forward and backward gradient bounds on two subintervals,
 then uses a polynomial nonnegativity certificate. The separate, more
 conservative estimate is retained under the `_coarse` name.
 
+Phase 10 proves the Robbins–Siegmund theorem with **almost-sure summability**
+of both random error sequences. It does not replace this with summability of
+expectations. The proof uses predictable localization of a compensated
+supermartingale and a product normalization; see the original
+[Robbins–Siegmund theorem](https://www.sciencedirect.com/science/chapter/edited-volume/pii/B9780126045505500158)
+and the standard formulation and localization argument in
+[Neri–Powell, Theorem 1.1 and Section 3](https://arxiv.org/html/2410.15986v2).
+The stochastic-approximation process records the actual update, adaptedness,
+individual-time second moments, conditional mean-zero noise, and a conditional
+variance bound. Coercivity and linear growth of the drift imply the distance
+recurrence. Nonnegative steps with divergent sum and summable squares give
+almost-sure and mean-square convergence to the certified root. Mean-square
+convergence is proved separately from the integrated recurrence.
+
 ## Public theorem inventory
 
-The library has 233 public theorems: 34 from v0.1 and 199 added in the
-extension phases, across 21 new source modules. All names below are in the
+The library has 258 public theorems: 34 from v0.1 and 224 added in the
+extension phases, across 23 new source modules. All names below are in the
 `OptLean4` namespace. The module table above describes definitions and algorithms;
 this inventory includes the supporting theorems as well as the principal rates.
 
@@ -395,3 +411,5 @@ this inventory includes the supporting theorems as well as the principal rates.
 | [PrimalDual/ChambollePock](OptLean4/PrimalDual/ChambollePock.lean) | 8 | `IsProxStep.comparator`, `IsProxStep.minimizes`, `pdhgEnergy_nonneg`, `pdhg_energy_identity`, `PDHGProcess.energy_step`, `PDHGProcess.gap_sum`, `pdhgGap_convex`, `chambolle_pock_ergodic_rate` |
 | [SecondOrder/SelfConcordant](OptLean4/SecondOrder/SelfConcordant.lean) | 16 | `localNorm_sq`, `localNorm_nonneg`, `localNormSq_smul`, `localNorm_smul`, `scalar_derivative_affine_upper`, `scalar_second_derivative_upper`, `SecondDerivativeInfo.taylor_upper`, `IsSelfConcordant.local_upper`, `SecondDerivativeInfo.gradient_remainder_pairing`, `newton_direction_pairing`, `damped_newton_descent`, `IsSelfConcordant.gradient_remainder`, `newton_decrement_quadratic`, `newton_decrement_quarter_ball`, `isSelfConcordant_of_constant_hessian`, `newton_local_convergence` |
 | [SecondOrder/CubicNewton](OptLean4/SecondOrder/CubicNewton.lean) | 15 | `HasLipschitzHessian.pairing`, `cubic_model_stationarity`, `cubic_model_linear_nonpos`, `cubic_model_decrease`, `cubic_taylor_upper`, `gradient_taylor_remainder`, `cubic_newton_descent`, `cubic_newton_gradient_bound`, `cubic_newton_stationarity_descent_coarse`, `scalar_derivative_affine_interval`, `integral_quadratic_polynomial`, `scalar_cubic_remainder_tradeoff`, `cubic_taylor_gradient_tradeoff`, `cubic_newton_stationarity_descent`, `cubic_newton_gradient_descent` |
+| [StochasticApproximation/RobbinsSiegmund](OptLean4/StochasticApproximation/RobbinsSiegmund.lean) | 18 | `rsScale_succ`, `rsScale_one_le`, `rsScale_pos`, `rsScale_monotone`, `rsPrefix_succ`, `rsLocalized_eq`, `rsLocalized_lower`, `rsScale_stronglyMeasurable`, `rsPrefix_stronglyMeasurable`, `rsPrefix_integrable`, `supermartingale_bounded_below_converges`, `rsLocalized_supermartingale`, `supermartingale_predictable_lower_converges`, `robbins_siegmund_additive`, `rsScale_le_exp`, `robbins_siegmund`, `robbins_siegmund_deterministic`, `tendsto_zero_of_weighted_summable` |
+| [StochasticApproximation/SA](OptLean4/StochasticApproximation/SA.lean) | 7 | `HasRootDrift.root`, `SAProcess.distance_step`, `SAProcess.centered_pairing`, `SAProcess.conditional_distance_step`, `SAProcess.almost_sure_convergence`, `SAProcess.mean_square_step`, `SAProcess.mean_square_convergence` |

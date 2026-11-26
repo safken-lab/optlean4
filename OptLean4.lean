@@ -25,6 +25,8 @@ public import OptLean4.Constrained.FrankWolfe
 public import OptLean4.PrimalDual.ChambollePock
 public import OptLean4.SecondOrder.SelfConcordant
 public import OptLean4.SecondOrder.CubicNewton
+public import OptLean4.StochasticApproximation.RobbinsSiegmund
+public import OptLean4.StochasticApproximation.SA
 
 /-! # OptLean4
 
