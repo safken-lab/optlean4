@@ -20,6 +20,9 @@ public import OptLean4.Robust.ClippedSGD
 public import OptLean4.Minimax.Extragradient
 public import OptLean4.Duality.Fenchel
 public import OptLean4.Duality.Lagrange
+public import OptLean4.Accelerated.Nesterov
+public import OptLean4.Constrained.FrankWolfe
+public import OptLean4.PrimalDual.ChambollePock
 
 /-! # OptLean4
 

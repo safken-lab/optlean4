@@ -57,6 +57,9 @@ does not justify substituting an iterate correlated with its oracle noise.
 | `OptLean4.Minimax.Extragradient` | Monotone/Lipschitz operators, two-evaluation update, distance decrease, comparator VI rate and bounded-test-set supremum gap |
 | `OptLean4.Duality.Fenchel` | Finite-valued conjugates, Fenchel–Young inequality and subgradient equivalence, conjugate convexity |
 | `OptLean4.Duality.Lagrange` | Real-valued dual infima, weak duality, KKT stationarity and primal-dual optimality certificates |
+| `OptLean4.Accelerated.Nesterov` | Recursive coupled updates, convex quadratic rate, strongly convex energy contraction and geometric rate |
+| `OptLean4.Constrained.FrankWolfe` | Exact linear oracle, attained gap, feasible updates, smooth descent and inverse-time rate |
+| `OptLean4.PrimalDual.ChambollePock` | Exact proximal optimality, primal-first extrapolated updates, block energy telescope and ergodic saddle gap |
 | `OptLean4` | Public entry point importing all modules |
 
 Every public definition and theorem is documented in its source file.
@@ -292,7 +295,7 @@ step choices remain valid under the enlarged bound.
 
 ## Phases 7–11 development
 
-Phase 7 is complete. Phases 8–11 are in progress.
+Phases 7–8 are complete. Phases 9–11 are in progress.
 Fenchel conjugates take values in `ℝ`, so finiteness is an explicit `BddAbove`
 hypothesis. The equality theorem proves both directions of the subgradient
 equivalence. Dual functions likewise use `BddBelow` when bounding their infima.
@@ -302,10 +305,36 @@ version derives minimization from stationarity and certifies primal and dual
 optimality. No constraint qualification or general strong-duality theorem is
 implicitly assumed.
 
+Phase 8 derives its rates from actual update equations. Convex Nesterov gives
+`2 L ‖x₀ − x★‖² / (t+1)²` for `t ≥ 1`; the strongly convex trajectory has
+energy contraction `1 − sqrt(μ/L)` for `0 < μ ≤ L`. These are coupled
+objective/momentum formulations of acceleration; no potential-decrease
+hypothesis is supplied by the caller. See Nesterov's
+[Introductory Lectures, §2.2](https://hengshuaiyao.github.io/papers/nesterov03.pdf).
+
+Frank–Wolfe uses the exact linear oracle and `γₖ = 2/(k+2)`. The rate
+`2 L D²/(t+2)` starts at `t = 1`, as in
+[Jaggi (2013), Theorem 1](https://proceedings.mlr.press/v28/jaggi13.pdf).
+A diameter-only bound at `t = 0` is false: a linear objective can have an
+arbitrarily large initial gap on a fixed bounded interval. Oracle attainment
+proves that the gap supremum is finite.
+
+Chambolle–Pock follows the requested primal-first update with primal
+extrapolation one. `IsProxStep` is an exact subgradient optimality condition,
+and `IsProxStep.minimizes` verifies minimization of the quadratic proximal
+objective. The energy includes the cross term `−⟨K(x−z), y−w⟩`; stability
+`τσ‖K‖² < 1` makes it nonnegative. The averaged gap against each comparator
+is bounded by its initial energy divided by the horizon. This formalizes the
+real-valued Hilbert-space saddle-gap argument associated with
+[Chambolle–Pock (2011), §3](https://optimization-online.org/wp-content/uploads/2010/06/2646.pdf),
+with the update order and energy stated explicitly. It does not assert
+existence of every proximal map, extended-real constraint handling, or the
+paper's additional convergence-of-iterates theorem.
+
 ## Public theorem inventory
 
-The library has 178 public theorems: 34 from v0.1 and 144 added in the
-extension phases, across 16 new source modules. All names below are in the
+The library has 202 public theorems: 34 from v0.1 and 168 added in the
+extension phases, across 19 new source modules. All names below are in the
 `OptLean4` namespace. The module table above describes definitions and algorithms;
 this inventory includes the supporting theorems as well as the principal rates.
 
@@ -331,3 +360,6 @@ this inventory includes the supporting theorems as well as the principal rates.
 | [Minimax/Extragradient](OptLean4/Minimax/Extragradient.lean) | 6 | `extragradient_distance_identity`, `extragradient_pairing_step`, `extragradient_one_step`, `extragradient_vi_step`, `extragradient_ergodic_vi_rate`, `extragradient_bounded_gap_rate` |
 | [Duality/Fenchel](OptLean4/Duality/Fenchel.lean) | 4 | `fenchel_young_inequality`, `fenchel_conjugate_convexOn`, `fenchel_young_equality_iff_subgradient`, `isSubgradient_of_convex_gradient` |
 | [Duality/Lagrange](OptLean4/Duality/Lagrange.lean) | 5 | `weak_duality`, `convex_stationary_minimizes`, `kkt_implies_zero_duality_gap`, `convex_kkt_zero_duality_gap`, `convex_kkt_primal_dual_optimal` |
+| [Accelerated/Nesterov](OptLean4/Accelerated/Nesterov.lean) | 9 | `nesterovTheta_bounds`, `nesterovPotential_nonneg`, `nesterov_convex_one_step`, `nesterov_convex_potential_step`, `nesterov_convex_rate`, `norm_affine_combination_sq`, `nesterov_strong_energy_step`, `nesterov_strongly_convex_step`, `nesterov_strongly_convex_rate` |
+| [Constrained/FrankWolfe](OptLean4/Constrained/FrankWolfe.lean) | 7 | `fwStepSize_bounds`, `fwGap_eq_oracle`, `fwGap_bounds_objective`, `frank_wolfe_one_step`, `FrankWolfeProcess.feasible`, `FrankWolfeProcess.gap_step`, `frank_wolfe_rate` |
+| [PrimalDual/ChambollePock](OptLean4/PrimalDual/ChambollePock.lean) | 8 | `IsProxStep.comparator`, `IsProxStep.minimizes`, `pdhgEnergy_nonneg`, `pdhg_energy_identity`, `PDHGProcess.energy_step`, `PDHGProcess.gap_sum`, `pdhgGap_convex`, `chambolle_pock_ergodic_rate` |

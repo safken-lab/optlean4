@@ -89,6 +89,8 @@ structure PrimalDualOptimal (f : E → ℝ) (c : Fin m → E → ℝ)
   primal_feasible : ∀ i, c i x ≤ 0
   /-- The multipliers are nonnegative. -/
   dual_feasible : ∀ i, 0 ≤ lam i
+  /-- The certified multiplier has a genuinely finite dual infimum. -/
+  dual_bounded_below : BddBelow (Set.range (fun z => lagrangian f c z lam))
   /-- The primal point minimizes the objective on the feasible set. -/
   primal_minimal : ∀ z, (∀ i, c i z ≤ 0) → f x ≤ f z
   /-- The multiplier maximizes the finite-valued dual objective. -/
@@ -104,7 +106,8 @@ theorem convex_kkt_primal_dual_optimal {f : E → ℝ} {c : Fin m → E → ℝ}
     PrimalDualOptimal f c x lam := by
   have hmin := convex_stationary_minimizes hc hk.stationary
   have hz := (convex_kkt_zero_duality_gap hk hc).2
-  refine ⟨hk.primal_feasible, hk.dual_feasible, ?_, ?_, hz⟩
+  refine ⟨hk.primal_feasible, hk.dual_feasible,
+    ⟨lagrangian f c x lam, by rintro _ ⟨w, rfl⟩; exact hmin w⟩, ?_, ?_, hz⟩
   · intro z hfeas
     rw [← hz]
     exact weak_duality f c z lam hfeas hk.dual_feasible
