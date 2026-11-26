@@ -50,6 +50,9 @@ does not justify substituting an iterate correlated with its oracle noise.
 | `OptLean4.FiniteSum.SAGA` | Iterate/table state, table refresh update, unbiased estimator, objective-gap plus table-error second-moment bound |
 | `OptLean4.Geometry.Bregman` | Diagonal, nonnegativity, Euclidean and three-point identities, strong-convexity lower bound, relative smoothness |
 | `OptLean4.MirrorDescent.SMD` | Variational mirror update, one-step Bregman progress, filtered stochastic process, feasible weighted averages, explicit ergodic rates |
+| `OptLean4.Adaptive.Momentum` | Heavy-ball update and Lyapunov decrease with coefficient `β/(2α)` |
+| `OptLean4.Adaptive.AdaGrad` | Scalar adaptive sum, weighted metric telescoping, coordinate update process, adaptive regret and explicit bounded-gradient ergodic rate |
+| `OptLean4.Adaptive.Adam` | Projected AMSGrad process, paper-compatible schedules, moment invariants, weighted effective-step sum and explicit convex convergence |
 | `OptLean4` | Public entry point importing all modules |
 
 Every public definition and theorem is documented in its source file.
@@ -139,7 +142,7 @@ declarations for the library.
 
 ## Extension progress and mathematical specifications
 
-Phases 1–4 are implemented. `geom_series_bound` requires a nonnegative forcing
+Phases 1–5 are implemented. `geom_series_bound` requires a nonnegative forcing
 term: without it, the requested bound can fail already at time zero.
 `diminishing_step_rate` uses the explicit constant
 `max (γ * a 0) (β² * C / (μβ - 1))`.
@@ -184,11 +187,25 @@ explicit. Objective integrability at the weighted average is proved using convex
 upper and affine lower bounds. The constant-step corollary gives
 `(Dψ(z,x₀)/c + c G²/(2 μψ)) / √T` for steps `c/√T`.
 
-For the forthcoming AMSGrad phase, the agreed specification follows the
-[Reddi–Kale–Kumar paper](https://www.satyenkale.com/papers/amsgrad.pdf): projected updates, inverse-square-root steps, decaying first
-moment weights, and `β₁ < √β₂`. Its effective-step sum must include the step
-weights; an unweighted sum can grow linearly even with constant gradients.
-These changes will be reflected in the formal theorem statements.
+Heavy-ball energy decreases for `0 < α ≤ (1-β)/L` and `β ≥ 0`; these conditions
+with `L > 0` imply `β < 1`. The Hilbert-space proof includes Euclidean space.
+AdaGrad's coordinate diameter hypothesis is stated as `|x_t i - z i| ≤ D`.
+Its adaptive regret bound is `(D²/(2η) + η) ∑ᵢ √(v_T i + ε)`.
+The explicit inverse-square-root corollary additionally states bounded
+coordinate gradients, yielding constant `(D²/(2η) + η) d √(ε + G²)`.
+
+The AMSGrad specification follows the agreed
+[Reddi–Kale–Kumar paper](https://www.satyenkale.com/papers/amsgrad.pdf) variant:
+diagonal-metric projected updates, `α_t = α/√(t+1)`,
+`β₁,t = β₁ λ^t`, `0 ≤ λ < 1`, and `β₁ < √β₂`.
+Nonnegative ε includes both the paper's zero-regularization case and the
+positive regularization requested initially. Zero-weight coordinates have
+zero momentum, as proved by a moment invariant.
+The effective-step lemma includes the step weights; an unweighted sum can
+grow linearly even with constant gradients. The explicit convex bound is
+`C/√T + B/T`, with
+`C = d (D² √(G²+ε)/(2α) + α √(G²+ε)/(1-β₂))` and
+`B = 2 d G D β₁/(1-λ)`. These are bounded-gradient constants.
 
 References for these tools:
 
@@ -197,6 +214,8 @@ References for these tools:
 - Johnson and Zhang, [Accelerating Stochastic Gradient Descent using Predictive Variance Reduction](https://proceedings.neurips.cc/paper/2013/file/ac1dd209cbcc5e5d1c6e28598e8cbbe8-Paper.pdf), NeurIPS 2013; SVRG.
 - Defazio, Bach, and Lacoste-Julien, [SAGA: A Fast Incremental Gradient Method With Support for Non-Strongly Convex Composite Objectives](https://proceedings.neurips.cc/paper_files/paper/2014/file/937964195d6fb3a55cd7cc578165f058-Paper.pdf), NeurIPS 2014.
 - Nemirovski, Juditsky, Lan, and Shapiro, [Robust Stochastic Approximation Approach to Stochastic Programming](https://www2.isye.gatech.edu/~nemirovs/JudLanNemShap.pdf), SIAM Journal on Optimization 19(4), 2009; stochastic mirror descent.
+- Polyak, [Some Methods of Speeding Up the Convergence of Iteration Methods](https://www.mathnet.ru/php/archive.phtml?jrnid=zvmmf&option_lang=eng&paperid=7713&wshow=paper), 1964; heavy-ball momentum.
+- Duchi, Hazan, and Singer, [Adaptive Subgradient Methods for Online Learning and Stochastic Optimization](https://jmlr.org/papers/v12/duchi11a.html), JMLR 12, 2011; AdaGrad.
 
 To download only the cache needed by this project:
 

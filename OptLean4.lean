@@ -13,6 +13,9 @@ public import OptLean4.FiniteSum.SVRG
 public import OptLean4.FiniteSum.SAGA
 public import OptLean4.Geometry.Bregman
 public import OptLean4.MirrorDescent.SMD
+public import OptLean4.Adaptive.Momentum
+public import OptLean4.Adaptive.AdaGrad
+public import OptLean4.Adaptive.Adam
 
 /-! # OptLean4
 
