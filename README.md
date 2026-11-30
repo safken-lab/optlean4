@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://ananyapam7.github.io/optlean4/"><img src="https://img.shields.io/badge/Docs-Live%20Website-2563eb?style=flat-square" alt="Live Website" /></a>
+  <a href="https://safken-lab.github.io/optlean4/"><img src="https://img.shields.io/badge/Docs-Live%20Website-2563eb?style=flat-square" alt="Live Website" /></a>
   <img src="https://img.shields.io/badge/Lean%204-v4.37.0--rc1-0f172a?style=flat-square" alt="Lean 4 v4.37.0-rc1" />
   <img src="https://img.shields.io/badge/Modules-40-1e293b?style=flat-square" alt="40 Modules" />
   <img src="https://img.shields.io/badge/Verified%20Theorems-441-16a34a?style=flat-square" alt="441 Verified Theorems" />
@@ -21,7 +21,7 @@
 
 **OptLean4** formalizes core definitions, algorithms, descent inequalities, convergence rates, regret bounds, and concentration tools for mathematical optimization on complete real inner product (Hilbert) spaces — from convex duality, FISTA, and ADMM to SAGA, SVRG, SARAH, decentralized SGD, online FTRL, Azuma–Hoeffding concentration, BFGS, and cubic-regularized Newton.
 
-- **Live Documentation & Interactive Theorem Explorer:** [ananyapam7.github.io/optlean4](https://ananyapam7.github.io/optlean4/)
+- **Live Documentation & Interactive Theorem Explorer:** [safken-lab.github.io/optlean4](https://safken-lab.github.io/optlean4/)
 - **Source Publications & Formalization Map:** [`papers/README.md`](papers/README.md) · [`papers/references.bib`](papers/references.bib)
 - **Guides & Audit History:** [`docs/guides/getting-started.md`](docs/guides/getting-started.md) · [`docs/guides/architecture.md`](docs/guides/architecture.md) · [`docs/guides/mathematical-scope.md`](docs/guides/mathematical-scope.md) · [`docs/guides/audit-history.md`](docs/guides/audit-history.md)
 
