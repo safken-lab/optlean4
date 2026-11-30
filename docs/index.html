@@ -3,372 +3,223 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OptLean4 — Formally Verified Mathematical Optimization in Lean 4</title>
-  <meta name="description" content="OptLean4 is an open-source Lean 4 mathematical optimization library built directly on Mathlib, with 40 modules and 441 verified theorems." />
+  <title>OptLean4 — Mathematical Optimization in Lean 4</title>
+  <meta name="description" content="OptLean4 is a Lean 4 mathematical optimization library built on Mathlib, maintained by Säfken Lab at TU Clausthal." />
   <link rel="icon" type="image/jpeg" href="assets/logo.jpeg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="site-header">
     <div class="header-inner">
-      <a class="brand" href="#top" aria-label="OptLean4 Home">
+      <a class="brand" href="#top" aria-label="OptLean4">
         <span class="brand-logo-wrap">
-          <img src="assets/logo.jpeg" alt="OptLean4 logo" class="brand-logo" />
+          <img src="assets/logo.jpeg" alt="OptLean4" class="brand-logo" />
         </span>
       </a>
       <nav class="nav-links" aria-label="Primary">
-        <a href="#philosophy">Philosophy</a>
-        <a href="#theorems">Key Rates</a>
-        <a href="#quickstart">Quickstart</a>
-        <a href="#explorer">Explorer</a>
-        <a href="#guides">Guides</a>
-        <a href="#references">References</a>
+        <a href="#install">Install</a>
+        <a href="#results">Results</a>
+        <a href="#index">Index</a>
+        <a href="#docs">Docs</a>
+        <a href="https://github.com/safken-lab/optlean4" target="_blank" rel="noopener">GitHub</a>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle color theme">Dark</button>
       </nav>
-      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle color theme">☾ Dark</button>
     </div>
   </header>
 
-  <main id="top">
-    <!-- Hero -->
-    <section class="hero">
-      <div class="container">
-        <div class="hero-logo-frame">
-          <img src="assets/logo.jpeg" alt="OptLean4" class="hero-logo" />
-        </div>
-        <div class="hero-badge-row">
-          <span class="pill pill-verified">✓ 0 sorry · 0 custom axioms</span>
-          <span class="pill" id="lean-version-badge">leanprover/lean4:v4.37.0-rc1</span>
-          <span class="pill">Built on Mathlib</span>
-          <span class="pill">Apache-2.0</span>
-        </div>
-        <p class="hero-subtitle">
-          A reusable, rigorously verified mathematical optimization library in <strong>Lean 4</strong> — from
-          convex duality, proximal/FISTA splitting, and ADMM to SAGA, SVRG, SARAH, decentralized SGD,
-          online FTRL, Azuma–Hoeffding concentration, BFGS, and cubic-regularized Newton.
-        </p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="#explorer">Explore 441 Theorems</a>
-          <a class="btn btn-secondary" href="#quickstart">Quickstart Guide</a>
-          <a class="btn btn-secondary" href="guides/mathematical-scope.md">Mathematical Scope</a>
-        </div>
-
-        <div class="stats-grid">
-          <div class="stat-card">
-            <div class="stat-value" id="stat-modules">40</div>
-            <div class="stat-label">Source Modules</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value" id="stat-theorems">441</div>
-            <div class="stat-label">Verified Theorems</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value" id="stat-defs">142</div>
-            <div class="stat-label">Definitions &amp; Structures</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value">0</div>
-            <div class="stat-label">Proof Gaps or Custom Axioms</div>
-          </div>
-        </div>
-      </div>
+  <main id="top" class="page">
+    <section class="intro">
+      <p class="meta-line">
+        Säfken Lab · TU Clausthal · <code id="lean-version-badge">leanprover/lean4:v4.37.0-rc1</code> · Mathlib · Apache-2.0
+      </p>
+      <h1>OptLean4</h1>
+      <p class="lead">
+        A mathematical optimization library in Lean 4, built directly on
+        <a href="https://github.com/leanprover-community/mathlib4" target="_blank" rel="noopener">Mathlib</a>.
+        It formalizes first-order, proximal, primal–dual, variance-reduced, online, second-order,
+        and distributed optimization algorithms over complete real inner product spaces.
+      </p>
+      <p>
+        Gradients are stated via Mathlib's <code>HasGradientAt</code> and expectations via Bochner integrals
+        with explicit integrability and moment assumptions. Algorithm structures record the actual update
+        recursions and oracle or optimality laws rather than assuming the convergence inequalities being proved.
+        All <span id="stat-modules">40</span> modules (<span id="stat-theorems">441</span> theorems,
+        <span id="stat-defs">142</span> definitions) build with <code>autoImplicit = false</code>,
+        <code>warningAsError = true</code>, and no <code>sorry</code> or custom axioms.
+      </p>
+      <p class="inline-links">
+        <a href="https://github.com/safken-lab/optlean4" target="_blank" rel="noopener">Repository</a>
+        <span class="sep">/</span>
+        <a href="#index">Declaration index</a>
+        <span class="sep">/</span>
+        <a href="https://github.com/safken-lab/optlean4/tree/main/papers" target="_blank" rel="noopener">Papers &amp; BibTeX</a>
+        <span class="sep">/</span>
+        <a href="guides/mathematical-scope.md">Scope &amp; caveats</a>
+      </p>
     </section>
 
-    <!-- Philosophy -->
-    <section id="philosophy">
-      <div class="container">
-        <div class="section-kicker">Design Philosophy</div>
-        <h2 class="section-title">Actual algorithms, honest assumptions, derived guarantees</h2>
-        <p class="section-lead">
-          A successful Lean build is necessary but not sufficient: every theorem in OptLean4 is designed to
-          faithfully express its intended mathematical statement on real Hilbert spaces using Mathlib's native
-          calculus, convexity, and Bochner-integration primitives.
-        </p>
-        <div class="grid-3">
-          <div class="card">
-            <h3>No hidden conclusions</h3>
-            <p>
-              Process structures (<code>FilteredSGD</code>, <code>SAGAProcess</code>, <code>DSGDProcess</code>,
-              <code>ADMMProcess</code>, <code>FISTAProcess</code>) record actual pathwise updates and fresh-sample
-              or optimality laws — never the convergence inequality being proved.
-            </p>
-          </div>
-          <div class="card">
-            <h3>Genuine gradients &amp; integrals</h3>
-            <p>
-              Gradients are certified via Mathlib's <code>HasGradientAt</code>; expectations are genuine Bochner
-              integrals with explicit integrability and second-moment hypotheses so totalized integrals never hide
-              missing moments.
-            </p>
-          </div>
-          <div class="card">
-            <h3>Audited foundations</h3>
-            <p>
-              Compiled with <code>autoImplicit = false</code> and <code>warningAsError = true</code>. Every audited
-              principal theorem depends strictly on Lean's standard foundational axioms
-              (<code>propext</code>, <code>Classical.choice</code>, <code>Quot.sound</code>).
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Key Rates Showcase -->
-    <section id="theorems">
-      <div class="container">
-        <div class="section-kicker">Signature Results</div>
-        <h2 class="section-title">Formally proved convergence rates &amp; structural theorems</h2>
-        <p class="section-lead">
-          Selected end-to-end theorems spanning convex duality, nonsmooth splitting, online learning,
-          variance reduction, distributed optimization, concentration, and second-order methods.
-        </p>
-        <div class="grid-2">
-          <div class="card rate-card">
-            <div class="rate-card-header">
-              <h3>FISTA Composite Acceleration</h3>
-              <span class="rate-tag">Nonsmooth</span>
-            </div>
-            <div class="rate-math">
-              $$\Phi(X_t) - \Phi(z) \le \frac{2 L \|X_0 - z\|^2}{(t + 1)^2}$$
-            </div>
-            <p>Accelerated proximal gradient for $\Phi = f + g$ ($L$-smooth convex $f$, convex $g$) with exact proximal steps.</p>
-            <span class="rate-theorem">OptLean4.fista_convex_rate · OptLean4.Nonsmooth.Proximal</span>
-          </div>
-
-          <div class="card rate-card">
-            <div class="rate-card-header">
-              <h3>Slater Strong Duality &amp; KKT Necessity</h3>
-              <span class="rate-tag">Duality</span>
-            </div>
-            <div class="rate-math">
-              $$\exists \lambda^\star \ge 0,\quad d(\lambda^\star) = f(x^\star) \;\wedge\; \lambda_i^\star c_i(x^\star) = 0$$
-            </div>
-            <p>Proved via Hahn–Banach separation (<code>geometric_hahn_banach_point_open</code>) under strict feasibility.</p>
-            <span class="rate-theorem">OptLean4.slater_strong_duality · OptLean4.Duality.Lagrange</span>
-          </div>
-
-          <div class="card rate-card">
-            <div class="rate-card-header">
-              <h3>Two-Block Convex ADMM</h3>
-              <span class="rate-tag">Primal–Dual</span>
-            </div>
-            <div class="rate-math">
-              $$f(\bar{x}_T) + g(\bar{z}_T) - (f(x_\star) + g(z_\star)) + \langle \lambda_\star, A\bar{x}_T + B\bar{z}_T - c \rangle \le \frac{E_0}{T}$$
-            </div>
-            <p>Exact block minimization, Lyapunov variational inequality, and ergodic $O(1/T)$ primal-dual gap.</p>
-            <span class="rate-theorem">OptLean4.admm_ergodic_rate · OptLean4.PrimalDual.ADMM</span>
-          </div>
-
-          <div class="card rate-card">
-            <div class="rate-card-header">
-              <h3>Decentralized SGD Linear Speedup</h3>
-              <span class="rate-tag">Distributed</span>
-            </div>
-            <div class="rate-math">
-              $$\frac{1}{T}\sum_{t &lt; T}\mathbb{E}\|\nabla F(\bar{X}_t)\|^2 \le \frac{2\Delta_0}{\eta T} + \frac{L\eta\sigma^2}{m} + \frac{2L^2 C(X_0)}{(1-\rho)T} + \frac{6L^2\eta^2(\sigma^2+\zeta^2)}{(1-\rho)^2}$$
-            </div>
-            <p>Coupled consensus &amp; data heterogeneity $\zeta^2$, with $1/m$ variance reduction under cross-node independence.</p>
-            <span class="rate-theorem">OptLean4.dsgd_smooth_convergence_linear_speedup · OptLean4.Distributed.DecentralizedSGD</span>
-          </div>
-
-          <div class="card rate-card">
-            <div class="rate-card-header">
-              <h3>Azuma–Hoeffding Concentration</h3>
-              <span class="rate-tag">Concentration</span>
-            </div>
-            <div class="rate-math">
-              $$\mathbb{P}\!\left(\left|\sum_{k &lt; T} D_k\right| \ge \epsilon\right) \le 2\exp\!\left(-\frac{\epsilon^2}{2\sum_{k &lt; T} c_k^2}\right)$$
-            </div>
-            <p>Derived from conditional Hoeffding MGF bounds for bounded martingale difference sequences.</p>
-            <span class="rate-theorem">OptLean4.azuma_hoeffding_two_sided · OptLean4.Stochastic.Concentration</span>
-          </div>
-
-          <div class="card rate-card">
-            <div class="rate-card-header">
-              <h3>Cubic-Regularized Newton Complexity</h3>
-              <span class="rate-tag">Second-Order</span>
-            </div>
-            <div class="rate-math">
-              $$T \ge \frac{6\sqrt{L/2}\,(f(X_0) - f_\star)}{\epsilon^{3/2}} \implies \exists k &lt; T,\; \|\nabla f(X_{k+1})\| \le \epsilon$$
-            </div>
-            <p>Global nonconvex $O(\epsilon^{-3/2})$ first-order iteration complexity with possibly indefinite Hessians.</p>
-            <span class="rate-theorem">OptLean4.cubic_newton_complexity · OptLean4.SecondOrder.CubicNewton</span>
-          </div>
-
-          <div class="card rate-card">
-            <div class="rate-card-header">
-              <h3>SAGA &amp; Multi-Epoch SVRG</h3>
-              <span class="rate-tag">Variance Reduction</span>
-            </div>
-            <div class="rate-math">
-              $$\mathbb{E}[V(s_k)] \le \max\!\left(1-\mu\gamma,\; 1-\frac{1}{2n}\right)^k \mathbb{E}[V(s_0)]$$
-            </div>
-            <p>Geometric Lyapunov convergence for smooth strongly convex SAGA and multi-epoch Johnson–Zhang SVRG.</p>
-            <span class="rate-theorem">OptLean4.saga_linear_convergence · OptLean4.svrg_multiepoch_convergence</span>
-          </div>
-
-          <div class="card rate-card">
-            <div class="rate-card-header">
-              <h3>Online FTRL &amp; SARAH Nonconvex</h3>
-              <span class="rate-tag">Online / ML</span>
-            </div>
-            <div class="rate-math">
-              $$\operatorname{Regret}_T \le \left(\frac{D_\psi}{c} + \frac{c G^2}{\mu}\right)\sqrt{T}, \qquad \frac{1}{m}\sum_{k &lt; m}\mathbb{E}\|\nabla F(X_k)\|^2 \le \frac{2\Delta_0}{\eta m}$$
-            </div>
-            <p>Be-the-Leader &amp; strong-convexity stability for FTRL; orthogonal variance recursion for SARAH/SPIDER.</p>
-            <span class="rate-theorem">OptLean4.ftrl_sqrt_regret · OptLean4.sarah_nonconvex_epoch_rate</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Quickstart -->
-    <section id="quickstart">
-      <div class="container">
-        <div class="section-kicker">Quickstart</div>
-        <h2 class="section-title">Build &amp; import OptLean4 in minutes</h2>
-        <p class="section-lead">
-          Dependencies are pinned in <code>lean-toolchain</code> and <code>lake-manifest.json</code>. Always fetch
-          Mathlib's prebuilt oleans with <code>lake exe cache get</code> before building.
-        </p>
-        <div class="grid-2">
-          <div>
-            <h3>1. Fetch cache &amp; build</h3>
-            <div class="code-block">
-              <button class="copy-btn" type="button" data-copy="code-build">Copy</button>
-              <pre id="code-build"><code>git clone &lt;your-repo-url&gt; optlean4
+    <section id="install">
+      <h2>Building and usage</h2>
+      <p>
+        Dependencies are pinned in <code>lean-toolchain</code> and <code>lake-manifest.json</code>.
+        Fetch Mathlib's prebuilt cache before running <code>lake build</code>:
+      </p>
+      <div class="code-block">
+        <button class="copy-btn" type="button" data-copy="code-build">Copy</button>
+        <pre id="code-build"><code>git clone https://github.com/safken-lab/optlean4.git
 cd optlean4
 lake exe cache get
 lake build</code></pre>
-            </div>
-          </div>
-          <div>
-            <h3>2. Import in Lean 4</h3>
-            <div class="code-block">
-              <button class="copy-btn" type="button" data-copy="code-import">Copy</button>
-              <pre id="code-import"><code>module
-import OptLean4
+      </div>
+      <p>Import the root module in Lean 4:</p>
+      <div class="code-block">
+        <button class="copy-btn" type="button" data-copy="code-import">Copy</button>
+        <pre id="code-import"><code>import OptLean4
 
 #check OptLean4.fista_convex_rate
 #check OptLean4.slater_strong_duality
 #check OptLean4.admm_ergodic_rate
 #check OptLean4.azuma_hoeffding_two_sided
 #check OptLean4.dsgd_smooth_convergence_linear_speedup</code></pre>
-            </div>
-          </div>
-        </div>
       </div>
     </section>
 
-    <!-- Interactive Explorer -->
-    <section id="explorer">
-      <div class="container">
-        <div class="section-kicker">Interactive Reference</div>
-        <h2 class="section-title">Module &amp; Theorem Explorer</h2>
-        <p class="section-lead">
-          Auto-generated directly from the Lean 4 source files in <code>OptLean4/</code>. Search by theorem name,
-          definition, module, or mathematical description.
-        </p>
-
-        <div class="explorer-controls">
-          <div class="search-row">
-            <input
-              id="explorer-search"
-              class="search-input"
-              type="search"
-              placeholder="Search 441 theorems &amp; 142 definitions (e.g. fista, slater, admm, azuma, bfgs, saga, dsgd)..."
-              aria-label="Search theorems and definitions"
-            />
-            <select id="explorer-kind" class="kind-select" aria-label="Filter by declaration kind">
-              <option value="all">All declarations</option>
-              <option value="theorem">Theorems only</option>
-              <option value="def">Definitions &amp; structures</option>
-            </select>
-          </div>
-          <div id="category-filters" class="filter-pills" role="group" aria-label="Category filters"></div>
-        </div>
-
-        <div id="explorer-status" class="explorer-status"></div>
-        <div id="module-list" class="module-list"></div>
+    <section id="results">
+      <h2>Selected proved results</h2>
+      <p>
+        A sample of end-to-end theorems in the library. Exact hypotheses and specializations are
+        documented in the source files and summarized in
+        <a href="guides/mathematical-scope.md">mathematical-scope.md</a>.
+      </p>
+      <div class="table-wrap">
+        <table class="results-table">
+          <thead>
+            <tr>
+              <th>Result</th>
+              <th>Formalized statement</th>
+              <th>Declaration</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>FISTA (composite convex)</td>
+              <td class="math-cell">$\Phi(X_t) - \Phi(z) \le \dfrac{2L\|X_0 - z\|^2}{(t+1)^2}$</td>
+              <td><a href="https://github.com/safken-lab/optlean4/blob/main/OptLean4/Nonsmooth/Proximal.lean" target="_blank" rel="noopener"><code>fista_convex_rate</code></a></td>
+            </tr>
+            <tr>
+              <td>Slater strong duality</td>
+              <td class="math-cell">$\exists \lambda^\star \ge 0,\; d(\lambda^\star) = f(x^\star) \wedge \lambda_i^\star c_i(x^\star) = 0$</td>
+              <td><a href="https://github.com/safken-lab/optlean4/blob/main/OptLean4/Duality/Lagrange.lean" target="_blank" rel="noopener"><code>slater_strong_duality</code></a></td>
+            </tr>
+            <tr>
+              <td>Fenchel–Moreau &amp; inf-conv</td>
+              <td class="math-cell">$f^{**} = f, \qquad (f \square g)^* = f^* + g^*$</td>
+              <td><a href="https://github.com/safken-lab/optlean4/blob/main/OptLean4/Duality/Fenchel.lean" target="_blank" rel="noopener"><code>fenchel_moreau_biconjugacy</code></a></td>
+            </tr>
+            <tr>
+              <td>Two-block convex ADMM</td>
+              <td class="math-cell">$f(\bar{x}_T) + g(\bar{z}_T) - f(x_\star) - g(z_\star) + \langle \lambda_\star, A\bar{x}_T + B\bar{z}_T - c\rangle \le \dfrac{E_0}{T}$</td>
+              <td><a href="https://github.com/safken-lab/optlean4/blob/main/OptLean4/PrimalDual/ADMM.lean" target="_blank" rel="noopener"><code>admm_ergodic_rate</code></a></td>
+            </tr>
+            <tr>
+              <td>SAGA linear convergence</td>
+              <td class="math-cell">$\mathbb{E}[V(s_k)] \le \max\!\left(1 - \mu\gamma,\; 1 - \tfrac{1}{2n}\right)^k \mathbb{E}[V(s_0)]$</td>
+              <td><a href="https://github.com/safken-lab/optlean4/blob/main/OptLean4/FiniteSum/SAGA.lean" target="_blank" rel="noopener"><code>saga_linear_convergence</code></a></td>
+            </tr>
+            <tr>
+              <td>SARAH nonconvex epoch</td>
+              <td class="math-cell">$\dfrac{1}{m}\sum_{k &lt; m} \mathbb{E}\|\nabla F(X_k)\|^2 \le \dfrac{2(F(X_0) - f_\star)}{\eta m}$</td>
+              <td><a href="https://github.com/safken-lab/optlean4/blob/main/OptLean4/FiniteSum/SARAH.lean" target="_blank" rel="noopener"><code>sarah_nonconvex_epoch_rate</code></a></td>
+            </tr>
+            <tr>
+              <td>Online FTRL</td>
+              <td class="math-cell">$\operatorname{Regret}_T \le \left(\dfrac{D_\psi}{c} + \dfrac{c G^2}{\mu}\right)\sqrt{T}$</td>
+              <td><a href="https://github.com/safken-lab/optlean4/blob/main/OptLean4/Online/FTRL.lean" target="_blank" rel="noopener"><code>ftrl_sqrt_regret</code></a></td>
+            </tr>
+            <tr>
+              <td>Azuma–Hoeffding</td>
+              <td class="math-cell">$\mathbb{P}\!\left(\left|\sum_{k &lt; T} D_k\right| \ge \epsilon\right) \le 2\exp\!\left(-\dfrac{\epsilon^2}{2\sum_{k &lt; T} c_k^2}\right)$</td>
+              <td><a href="https://github.com/safken-lab/optlean4/blob/main/OptLean4/Stochastic/Concentration.lean" target="_blank" rel="noopener"><code>azuma_hoeffding_two_sided</code></a></td>
+            </tr>
+            <tr>
+              <td>Cubic-regularized Newton</td>
+              <td class="math-cell">$T \ge \dfrac{6\sqrt{L/2}\,(f(X_0)-f_\star)}{\epsilon^{3/2}} \implies \exists k &lt; T,\; \|\nabla f(X_{k+1})\| \le \epsilon$</td>
+              <td><a href="https://github.com/safken-lab/optlean4/blob/main/OptLean4/SecondOrder/CubicNewton.lean" target="_blank" rel="noopener"><code>cubic_newton_complexity</code></a></td>
+            </tr>
+            <tr>
+              <td>Decentralized SGD speedup</td>
+              <td class="math-cell">$\dfrac{1}{T}\sum_{t &lt; T}\mathbb{E}\|\nabla F(\bar{X}_t)\|^2 \le \dfrac{2\Delta_0}{\eta T} + \dfrac{L\eta\sigma^2}{m} + \dfrac{2L^2 C(X_0)}{(1-\rho)T} + \dfrac{6L^2\eta^2(\sigma^2+\zeta^2)}{(1-\rho)^2}$</td>
+              <td><a href="https://github.com/safken-lab/optlean4/blob/main/OptLean4/Distributed/DecentralizedSGD.lean" target="_blank" rel="noopener"><code>dsgd_smooth_convergence_linear_speedup</code></a></td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </section>
 
-    <!-- Guides -->
-    <section id="guides">
-      <div class="container">
-        <div class="section-kicker">Documentation Guides</div>
-        <h2 class="section-title">Guides &amp; Library Architecture</h2>
-        <p class="section-lead">
-          Detailed Markdown guides included in <code>docs/guides/</code> for contributors and researchers formalizing
-          new optimization results on top of OptLean4.
-        </p>
-        <div class="grid-3">
-          <div class="card guide-card">
-            <div>
-              <h3>Getting Started</h3>
-              <p>Toolchain setup, Mathlib cache workflow, per-module build gates, and writing your first proof with OptLean4.</p>
-            </div>
-            <a href="guides/getting-started.md">Read getting-started.md →</a>
-          </div>
-          <div class="card guide-card">
-            <div>
-              <h3>Architecture &amp; Interfaces</h3>
-              <p>How Hilbert-space objectives, stochastic oracles, filtrations, and process structures compose across all 40 modules.</p>
-            </div>
-            <a href="guides/architecture.md">Read architecture.md →</a>
-          </div>
-          <div class="card guide-card">
-            <div>
-              <h3>Mathematical Scope &amp; Audit</h3>
-              <p>Exact theorem assumptions, specialized vs. full-paper scope caveats, axiom audit results, and open directions.</p>
-            </div>
-            <a href="guides/mathematical-scope.md">Read mathematical-scope.md →</a>
-          </div>
+    <section id="index">
+      <h2>Module and declaration index</h2>
+      <p>
+        Generated from the Lean source files in <code>OptLean4/</code>. Click any module to expand its
+        public declarations, or follow line numbers to view the proof on GitHub.
+      </p>
+
+      <div class="explorer-controls">
+        <div class="search-row">
+          <input
+            id="explorer-search"
+            class="search-input"
+            type="search"
+            placeholder="Filter by declaration name, module, or docstring (e.g. fista, slater, admm, azuma, bfgs)..."
+            aria-label="Filter declarations"
+          />
+          <select id="explorer-kind" class="kind-select" aria-label="Filter by declaration kind">
+            <option value="all">All kinds</option>
+            <option value="theorem">Theorems</option>
+            <option value="def">Definitions &amp; structures</option>
+          </select>
         </div>
+        <div id="category-filters" class="filter-tabs" role="group" aria-label="Module categories"></div>
       </div>
+
+      <div id="explorer-status" class="explorer-status"></div>
+      <div id="module-list" class="module-list"></div>
     </section>
 
-    <!-- References -->
-    <section id="references">
-      <div class="container">
-        <div class="section-kicker">Attribution</div>
-        <h2 class="section-title">Selected Source Publications</h2>
-        <p class="section-lead">
-          OptLean4 formalizes selected theorems and proof frameworks from these foundational papers and texts
-          (see <a href="https://github.com/safken-lab/optlean4/tree/main/papers" target="_blank" rel="noopener">papers/</a>
-          for the full bibliography &amp; theorem map, and <a href="guides/mathematical-scope.md">mathematical-scope.md</a> for exact scope caveats).
-        </p>
-        <ul class="ref-list">
-          <li><strong>Nesterov (2003)</strong> — <em>Introductory Lectures on Convex Optimization</em> (acceleration, self-concordance).</li>
-          <li><strong>Beck &amp; Teboulle (2009)</strong> — <em>A Fast Iterative Shrinkage-Thresholding Algorithm</em> (FISTA).</li>
-          <li><strong>Boyd &amp; Vandenberghe (2004)</strong> — <em>Convex Optimization</em> (Slater strong duality, KKT).</li>
-          <li><strong>Chambolle &amp; Pock (2011)</strong> — <em>A First-Order Primal–Dual Algorithm</em> (PDHG).</li>
-          <li><strong>He &amp; Yuan (2012) / Boyd et al. (2011)</strong> — Two-block convex ADMM ergodic $O(1/T)$ analysis.</li>
-          <li><strong>Johnson &amp; Zhang (2013)</strong> — <em>Accelerating SGD using Predictive Variance Reduction</em> (SVRG).</li>
-          <li><strong>Defazio, Bach &amp; Lacoste-Julien (2014)</strong> — <em>SAGA: A Fast Incremental Gradient Method</em>.</li>
-          <li><strong>Nguyen et al. (2017)</strong> — <em>SARAH: A Novel Method for Machine Learning Problems Using Stochastic Recursive Gradient</em>.</li>
-          <li><strong>Nemirovski et al. (2009)</strong> — <em>Robust Stochastic Approximation Approach to Stochastic Programming</em> (SMD).</li>
-          <li><strong>Hazan (2016)</strong> — <em>Introduction to Online Convex Optimization</em> (Be-the-Leader, FTRL).</li>
-          <li><strong>Duchi, Hazan &amp; Singer (2011)</strong> — <em>Adaptive Subgradient Methods</em> (AdaGrad).</li>
-          <li><strong>Reddi, Kale &amp; Kumar (2018)</strong> — <em>On the Convergence of Adam and Beyond</em> (AMSGrad).</li>
-          <li><strong>Gorbunov, Danilova &amp; Gasnikov (2020)</strong> — <em>Stochastic Optimization with Heavy-Tailed Noise via Clipped SGD</em>.</li>
-          <li><strong>Lian et al. (2017)</strong> — <em>Can Decentralized Algorithms Outperform Centralized Algorithms?</em> (D-PSGD).</li>
-          <li><strong>Nesterov &amp; Polyak (2006)</strong> — <em>Cubic Regularization of Newton Method and Its Global Performance</em>.</li>
-          <li><strong>Robbins &amp; Siegmund (1971); Attouch, Bolte &amp; Svaiter (2013)</strong> — Almost-supermartingale &amp; KL convergence.</li>
-        </ul>
+    <section id="docs">
+      <h2>Documentation and references</h2>
+      <ul class="doc-list">
+        <li><a href="guides/getting-started.md"><code>docs/guides/getting-started.md</code></a> — toolchain setup, Mathlib cache, and per-module build workflow.</li>
+        <li><a href="guides/architecture.md"><code>docs/guides/architecture.md</code></a> — ambient spaces, oracle interfaces, and process structures.</li>
+        <li><a href="guides/mathematical-scope.md"><code>docs/guides/mathematical-scope.md</code></a> — theorem scope caveats, specialized vs. paper hypotheses, and axiom audit.</li>
+        <li><a href="guides/audit-history.md"><code>docs/guides/audit-history.md</code></a> — phase-by-phase audit log and full public theorem inventory.</li>
+        <li><a href="https://github.com/safken-lab/optlean4/tree/main/papers" target="_blank" rel="noopener"><code>papers/</code></a> — mapping of 28 source publications to Lean modules and BibTeX (<a href="https://github.com/safken-lab/optlean4/blob/main/papers/references.bib" target="_blank" rel="noopener"><code>references.bib</code></a>).</li>
+      </ul>
+
+      <h3>Citation</h3>
+      <div class="code-block">
+        <button class="copy-btn" type="button" data-copy="code-bib">Copy</button>
+        <pre id="code-bib"><code>@software{optlean4,
+  title   = {OptLean4: Mathematical Optimization in Lean 4},
+  author  = {{S{\"a}fken Lab}},
+  url     = {https://github.com/safken-lab/optlean4},
+  license = {Apache-2.0}
+}</code></pre>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
-    <div class="container">
-      OptLean4 · Built on Lean 4 &amp; Mathlib ·
-      <a href="https://github.com/safken-lab/optlean4" target="_blank" rel="noopener">GitHub</a> ·
-      <a href="https://github.com/safken-lab/optlean4/tree/main/papers" target="_blank" rel="noopener">Papers</a> ·
-      Apache-2.0 License
+    <div class="footer-inner">
+      <span>OptLean4 · Säfken Lab, TU Clausthal</span>
+      <span>
+        <a href="https://github.com/safken-lab/optlean4" target="_blank" rel="noopener">GitHub</a> ·
+        <a href="https://github.com/safken-lab/optlean4/tree/main/papers" target="_blank" rel="noopener">Papers</a> ·
+        <a href="https://github.com/safken-lab/optlean4/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
+      </span>
     </div>
   </footer>
 
