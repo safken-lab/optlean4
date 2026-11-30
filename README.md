@@ -1,10 +1,17 @@
-<img src="docs/assets/logo.jpeg" alt="OptLean4" width="220" />
+<p align="center">
+  <img src="docs/assets/logo.jpeg" alt="OptLean4 logo" width="320" />
+</p>
 
-# optlean4
+<p align="center">
+  Formalized mathematical optimization in Lean 4, built directly on
+  <a href="https://github.com/leanprover-community/mathlib4">Mathlib</a>.
+</p>
 
-Formalized mathematical optimization in Lean 4, built directly on [Mathlib](https://github.com/leanprover-community/mathlib4).
+<p align="center">
+  <a href="https://safken-lab.github.io/optlean4/"><b>Documentation &amp; declaration index</b></a>
+</p>
 
-Documentation and declaration index: **https://safken-lab.github.io/optlean4/**
+---
 
 ## Scope
 
