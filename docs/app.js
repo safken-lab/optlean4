@@ -1,5 +1,4 @@
 (function () {
-  const REPO_BLOB_BASE = "https://github.com/safken-lab/optlean4/blob/main/";
   const root = document.documentElement;
   const savedTheme = localStorage.getItem("optlean4-theme");
   if (savedTheme === "dark" || savedTheme === "light") {
@@ -10,7 +9,7 @@
   function syncThemeLabel() {
     if (!themeBtn) return;
     const isDark = root.getAttribute("data-theme") === "dark";
-    themeBtn.textContent = isDark ? "Light" : "Dark";
+    themeBtn.textContent = isDark ? "☀ Light" : "☾ Dark";
   }
   syncThemeLabel();
 
@@ -23,6 +22,7 @@
     });
   }
 
+  // Copy buttons
   document.querySelectorAll(".copy-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const targetId = btn.getAttribute("data-copy");
@@ -34,11 +34,12 @@
         btn.textContent = "Copied";
         setTimeout(() => (btn.textContent = prev), 1400);
       } catch {
-        btn.textContent = "Failed";
+        btn.textContent = "Copy failed";
       }
     });
   });
 
+  // Catalog Explorer
   const catalog = window.OPTLEAN4_CATALOG;
   if (!catalog) return;
 
@@ -120,45 +121,35 @@
 
       const autoOpen = Boolean(q);
       const summaryLine = (mod.summary || "").replace(/^#\s*/, "");
-      const fileUrl = mod.path ? REPO_BLOB_BASE + encodeURI(mod.path) : "";
 
       const declHtml = filteredDecls
-        .map((d) => {
-          const lineLink = fileUrl
-            ? `<a class="decl-line" href="${fileUrl}#L${d.line}" target="_blank" rel="noopener">L${d.line}</a>`
-            : `<span class="decl-line">L${d.line}</span>`;
-          return `
+        .map(
+          (d) => `
           <div class="decl-row">
             <div class="decl-top">
               <span class="decl-name">${escapeHtml(d.name)}</span>
-              <span class="decl-right">
+              <div>
                 <span class="decl-kind ${escapeHtml(d.kind)}">${escapeHtml(d.kind)}</span>
-                ${lineLink}
-              </span>
+                <span class="decl-line">L${d.line}</span>
+              </div>
             </div>
             ${d.doc ? `<p class="decl-doc">${escapeHtml(d.doc)}</p>` : ""}
-          </div>`;
-        })
+          </div>`
+        )
         .join("");
-
-      const sourceLink = fileUrl
-        ? `<a class="module-source-link" href="${fileUrl}" target="_blank" rel="noopener">source ↗</a>`
-        : "";
 
       fragments.push(`
         <article class="module-item${autoOpen ? " open" : ""}">
           <button type="button" class="module-header" aria-expanded="${autoOpen}">
             <span class="module-name">${escapeHtml(mod.module)}</span>
             <span class="module-meta">
-              <span>${escapeHtml(mod.category)}</span>
-              <span>·</span>
-              <span>${mod.theoremCount} thm</span>
-              <span>·</span>
-              <span>${mod.defCount} def</span>
+              <span class="badge">${escapeHtml(mod.category)}</span>
+              <span class="badge badge-thm">${mod.theoremCount} thms</span>
+              <span class="badge badge-def">${mod.defCount} defs</span>
             </span>
           </button>
           <div class="module-body">
-            ${summaryLine ? `<p class="module-summary">${escapeHtml(summaryLine)}${sourceLink}</p>` : sourceLink ? `<p class="module-summary">${sourceLink}</p>` : ""}
+            ${summaryLine ? `<p class="module-summary">${escapeHtml(summaryLine)}</p>` : ""}
             <div class="decl-list">${declHtml}</div>
           </div>
         </article>
@@ -168,10 +159,10 @@
     listContainer.innerHTML =
       fragments.length > 0
         ? fragments.join("")
-        : `<p class="empty-state">No matching modules or declarations.</p>`;
+        : `<div class="card"><p>No matching modules or declarations found.</p></div>`;
 
     if (statusEl) {
-      statusEl.textContent = `${matchedModules} modules · ${matchedDecls} declarations`;
+      statusEl.textContent = `Showing ${matchedModules} module(s) and ${matchedDecls} declaration(s)`;
     }
 
     listContainer.querySelectorAll(".module-header").forEach((header) => {
