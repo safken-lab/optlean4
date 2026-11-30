@@ -212,8 +212,7 @@ section:last-child {
 }
 
 .meta-line {
-  margin: 0 auto 1.25rem;
-  max-width: none;
+  margin: 0 0 1.25rem;
   font-size: 0.85rem;
   color: var(--ink-muted);
   text-align: center;
@@ -259,7 +258,6 @@ h3 {
 p {
   margin: 0 0 0.9rem;
   color: var(--ink-muted);
-  max-width: 78ch;
 }
 
 .lead a {
