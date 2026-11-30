@@ -87,7 +87,7 @@ td code {
 }
 
 .header-inner {
-  max-width: 880px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 0.45rem 1.5rem;
   display: flex;
@@ -193,7 +193,7 @@ td code {
 
 /* Main single-column layout */
 .page {
-  max-width: 880px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 2.5rem 1.5rem 4rem;
 }
@@ -212,7 +212,8 @@ section:last-child {
 }
 
 .meta-line {
-  margin: 0 0 1.25rem;
+  margin: 0 auto 1.25rem;
+  max-width: none;
   font-size: 0.85rem;
   color: var(--ink-muted);
   text-align: center;
@@ -258,6 +259,7 @@ h3 {
 p {
   margin: 0 0 0.9rem;
   color: var(--ink-muted);
+  max-width: 78ch;
 }
 
 .lead a {
@@ -598,7 +600,7 @@ p {
 }
 
 .footer-inner {
-  max-width: 880px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 1.25rem 1.5rem 2rem;
   display: flex;
