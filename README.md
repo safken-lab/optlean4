@@ -13,7 +13,7 @@
 
 ---
 
-## Scope
+## Introduction
 
 `optlean4` develops optimization definitions, algorithm trajectories, and convergence proofs over complete real inner product spaces using Mathlib's `HasGradientAt`, `HasFDerivAt`, convexity, and Bochner-integration APIs. The library currently spans 40 modules and 441 theorems across convex duality, nonsmooth/proximal splitting, primal–dual methods, deterministic and second-order methods, stochastic/variance-reduced optimization, online learning, concentration inequalities, Kurdyka–Łojasiewicz analysis, stochastic approximation, and decentralized SGD.
 
